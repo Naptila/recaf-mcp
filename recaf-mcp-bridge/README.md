@@ -183,9 +183,9 @@ Workers are marked unhealthy.
 
 Workers enforce timeouts by expected tool cost: 15 seconds for workspace/class
 metadata, bytecode pages, and script help; 60 seconds for decompilation,
-string/number/instruction, member or structural search, class hierarchy, renames, and mapping export; 120 seconds for
-decompiled-code search, similarity search, workspace analysis, and call graphs; and 300 seconds for mapping application,
-transforms, source patches, and Recaf script execution. Whole-archive
+string/number/instruction, member or structural search, class hierarchy, comments, renames, and mapping export; 120 seconds for
+decompiled-code search, similarity search, workspace analysis, supporting resource management, and call graphs; and 300 seconds for mapping application,
+workspace patches, transforms, source patches, and Recaf script execution. Whole-archive
 `export_sources` receives 1,800 seconds. The Bridge's normal Worker
 HTTP deadline is 310 seconds and its bulk-export deadline is 1,810 seconds, so
 the Worker can return its own distinct timeout error first. A timeout or
@@ -384,6 +384,26 @@ scope="auto", dex_name?, resource?, include_embedded=false, offset=0,
 limit=20)` runs Recaf's `SimilaritySearchService` to find classes or methods
 with similar instruction fingerprints and member structure, returning
 percentage scores and (for class searches) method/field similarity breakdowns.
+
+`manage_supporting_resources(database, action="list", path?, name?)` lists,
+attaches (`action="add"` with an absolute JAR/ZIP/JMOD/APK/DEX/class `path`,
+up to 16 libraries per Worker), or detaches (`action="remove"` by `path` or
+`name`) supporting library resources on the live workspace without mutating the
+primary archive. Attached libraries enrich decompilation, `class_hierarchy`,
+`call_graph`, `patch_class`, and Jasm frame resolution.
+
+`manage_comments(database, action="list", class_name?, member_kind?,
+member_name?, descriptor?, comment?, filter?, scope="auto", dex_name?,
+resource?, include_embedded=false, offset=0, limit=50)` lists, reads, sets, or
+deletes Recaf comments on classes, fields, or methods via `CommentManager`.
+Comments set here also integrate with Recaf's decompiler comment insertion.
+
+`workspace_patch(database, action="export", patch_json?, dry_run=false,
+offset=0, limit=32768, if_sha256?)` exports the current session's JVM
+assembler diffs, text file diffs, and removals as a Recaf JSON patch
+(`action="export"`, paged with conditional `if_sha256`), or validates/applies an
+inline Recaf JSON patch (`action="apply"`, capped at 2 MiB, marking the session
+dirty when `applied=true`).
 
 `search_instructions(database, text, regex=false, filter?, scope="jvm",
 dex_name?, offset=0, limit=10)` searches instructions without decompiling
@@ -594,7 +614,14 @@ aliases. Omitting `transformers` selects the conservative
 `redundant_try_catch`, `long_annotations`, `long_exceptions`, `duplicate_catches`,
 `variable_table_normalization`, `opaque_constants`, `opaque_predicates`,
 `variable_folding`, `static_value_inlining`, `call_result_inlining`,
-`invokedynamic_inlining`, `unused_members`, and `constant_arg_cloning`. Processing is restricted to primary JVM bundles,
+`invokedynamic_inlining`, `unused_members`, `constant_arg_cloning`,
+`cycle_class_removal`, naming-restoration transforms (`illegal_name_mapping`,
+`source_name_restoration`, `enum_name_restoration`,
+`kotlin_name_restoration`), and obfuscator-specific transforms
+(`dasho_opaque_seed_folding`, `zkm_decryption_cleanup`,
+`zkm_parameter_unpacking`). Mapping-producing transforms update Recaf's
+`AggregateMappingManager`, preserve original class names, and synchronize JAR
+`MANIFEST.MF` / `META-INF/services/*` entries. Processing is restricted to primary JVM bundles,
 including multi-release bundles, and can be narrowed by internal-name prefix.
 Nested archives and supporting libraries resolve types but are excluded from
 transformation. Native dependencies are included by Recaf. All phases run on
