@@ -17,6 +17,7 @@ import me.naptila.recafmcp.mcp.internal.ShutdownHandler;
 import me.naptila.recafmcp.mcp.tools.AnalyzeWorkspaceTool;
 import me.naptila.recafmcp.mcp.tools.ApplyMappingsTool;
 import me.naptila.recafmcp.mcp.tools.CallGraphTool;
+import me.naptila.recafmcp.mcp.tools.ClassHierarchyTool;
 import me.naptila.recafmcp.mcp.tools.DecompileClassTool;
 import me.naptila.recafmcp.mcp.tools.ExportDecompiledSourcesTool;
 import me.naptila.recafmcp.mcp.tools.ExportMappingsTool;
@@ -271,6 +272,7 @@ public class RecafMCPPlugin implements Plugin {
                             aggregateMappingManager
                     ),
                     new CallGraphTool(workspaceManager, callGraphService),
+                    new ClassHierarchyTool(workspaceManager, inheritanceGraphService),
                     new TransformWorkspaceTool(workspaceManager, transformationApplierService),
                     new PatchClassTool(workspaceManager, javacCompiler),
                     new GetMethodAssemblyTool(workspaceManager, assemblerPipelineManager),
