@@ -183,8 +183,8 @@ Workers are marked unhealthy.
 
 Workers enforce timeouts by expected tool cost: 15 seconds for workspace/class
 metadata, bytecode pages, and script help; 60 seconds for decompilation,
-string/instruction, member or structural search, renames, and mapping export; 120 seconds for
-decompiled-code search and call graphs; and 300 seconds for mapping application,
+string/number/instruction, member or structural search, class hierarchy, renames, and mapping export; 120 seconds for
+decompiled-code search, similarity search, workspace analysis, and call graphs; and 300 seconds for mapping application,
 transforms, source patches, and Recaf script execution. Whole-archive
 `export_sources` receives 1,800 seconds. The Bridge's normal Worker
 HTTP deadline is 310 seconds and its bulk-export deadline is 1,810 seconds, so
@@ -351,6 +351,39 @@ limit=10)` uses Recaf's string query service over selected primary JVM and/or
 Android classes. It returns class/DEX identity, optional member
 kind/name/descriptor, optional instruction index, and the matched constant.
 Values longer than 4096 characters are explicitly truncated.
+
+`search_numbers(database, value?, values?, min?, max?, min_inclusive=true,
+max_inclusive=true, match="equal", filter?, scope="auto", dex_name?,
+resource?, include_embedded=false, offset=0, limit=10)` uses Recaf's
+`NumberQuery` and `NumberPredicateProvider` across selected JVM and/or Android
+classes. Numeric literals accept decimal, `0x` hex, `0b` binary, `L`/`f`/`d`
+suffixes, and `NaN`/`Infinity`. Supported `match` modes are `equal`, `not`,
+`gt`, `gte`, `lt`, `lte`, `range`, and `any_of` (auto-selecting `range` when
+`min`/`max` are given or `any_of` when `values` is given). Integer and long
+hits also include a `hex` representation.
+
+`analyze_workspace(database, sections?, resource?, max_items=100)` runs Recaf's
+built-in workspace analysis services in one call. Omitting `sections` runs the
+fast triage set (`entries`, `anti_reversal`, `android_permissions`,
+`file_metadata`, `jar_signing`); pass `transformer_impact` explicitly to
+dry-run Recaf's anti-tamper cleanup impact analyzer. Results report discovered
+JVM/Android/Minecraft entry points, illegal-name and CafeDude import-patched
+classes, Android permissions with protection levels, MD5/SHA-1/SHA-256/SHA-512
+hashes, and parsed JAR X.509 certificate metadata.
+
+`class_hierarchy(database, class_name, direction="both", include_library=true,
+max_depth=8, offset=0, limit=50)` queries Recaf's `InheritanceGraph` (plus a
+local primary/embedded subtype index for external/unresolved base classes such
+as `android/app/Activity`) to return superclasses, interfaces, transitive
+supertypes, and paged subtypes/implementors.
+
+`search_similar(database, class_name, method_name?, method_descriptor?,
+min_similarity=70, parameter_match="exact_count_and_order",
+return_match="any_assignable", member_order="ignore_order", filter?,
+scope="auto", dex_name?, resource?, include_embedded=false, offset=0,
+limit=20)` runs Recaf's `SimilaritySearchService` to find classes or methods
+with similar instruction fingerprints and member structure, returning
+percentage scores and (for class searches) method/field similarity breakdowns.
 
 `search_instructions(database, text, regex=false, filter?, scope="jvm",
 dex_name?, offset=0, limit=10)` searches instructions without decompiling
@@ -560,8 +593,8 @@ aliases. Omitting `transformers` selects the conservative
 `synthetic_removal`, `unknown_attributes`, `frame_removal`, `dead_code`, `goto_inlining`,
 `redundant_try_catch`, `long_annotations`, `long_exceptions`, `duplicate_catches`,
 `variable_table_normalization`, `opaque_constants`, `opaque_predicates`,
-`variable_folding`, `static_value_inlining`, `call_result_inlining`, and
-`invokedynamic_inlining`. Processing is restricted to primary JVM bundles,
+`variable_folding`, `static_value_inlining`, `call_result_inlining`,
+`invokedynamic_inlining`, `unused_members`, and `constant_arg_cloning`. Processing is restricted to primary JVM bundles,
 including multi-release bundles, and can be narrowed by internal-name prefix.
 Nested archives and supporting libraries resolve types but are excluded from
 transformation. Native dependencies are included by Recaf. All phases run on
@@ -585,6 +618,10 @@ collection dependency.
 | `goto_inlining` | `backwards_switch_flow` | false | Boolean |
 | `redundant_try_catch` | `delete_junk_workspace_exceptions` | false | Boolean |
 | `call_result_inlining` | `evaluate_class_initializers` | false | Boolean |
+| `unused_members` | `respect_reflection` | true | Boolean |
+| `constant_arg_cloning` | `max_callee_size` | 800 | Integer 1–100,000 |
+| `constant_arg_cloning` | `max_clones_per_callee` | 32 | Integer 1–1,024 |
+| `constant_arg_cloning` | `max_total_clones` | 2,000 | Integer 1–100,000 |
 
 For ordered execution, supply one to eight `phases` instead of top-level
 `transformers`/`options`/`max_passes`. Each phase requires a unique `id` matching

@@ -31,11 +31,16 @@ public class ServiceScript {
 ```
 
 Recaf's [service documentation][services] describes available services such as
-`WorkspaceManager`, `ScriptEngine`, search, mapping, decompilation,
-compilation, assembler, and transformation services. It is a rolling upstream
-reference, so the current Worker's compile result remains authoritative for
-version compatibility. Inject interfaces through the constructor instead of
-creating Recaf service implementations manually.
+`WorkspaceManager`, `ScriptEngine`, search (`SearchService`,
+`SimilaritySearchService`), analysis (`EntryAnalysisService`,
+`AntiReversalAnalysisService`, `AndroidAnalysisService`,
+`FileMetadataAnalysisService`), mapping, decompilation, compilation, assembler,
+and transformation services. Note that `SearchFeedback` is a concrete class
+extending `software.coley.recaf.util.feedback.DefaultCancellableFeedback`, and
+evaluator models live under `software.coley.recaf.util.analysis.eval.model`. It
+is a rolling upstream reference, so the current Worker's compile result remains
+authoritative for version compatibility. Inject interfaces through the
+constructor instead of creating Recaf service implementations manually.
 
 Avoid changing `WorkspaceManager` lifecycle state from an MCP script. The
 Worker owns one workspace and the Bridge owns saving and shutdown. Prefer the

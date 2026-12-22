@@ -18,24 +18,24 @@ MCP 客户端 ── stdio ──> Python 桥接器 ── 带认证的本地回
 
 | 领域 | 支持能力 |
 | --- | --- |
-| 浏览与资源编辑 | 工作区摘要（含多 DEX 明细与嵌套内嵌 JAR）、类列表、归档文件列表、解码后的 `AndroidManifest.xml`/二进制 XML/`resources.arsc` 资源表；支持通过 `write_file` 新增、编辑或删除主归档资源文件 |
+| 浏览与资源编辑 | 工作区摘要（含多 DEX 明细、嵌套内嵌 JAR 与 `patched_class_count`）、一键工作区侦察（`analyze_workspace`：入口点、反逆向指标、Android 权限、文件哈希、JAR 签名证书与可选转换器影响评估）、类列表、归档文件列表、解码后的 `AndroidManifest.xml`/二进制 XML/`resources.arsc` 资源表；支持通过 `write_file` 新增、编辑或删除主归档资源文件 |
 | 反编译 | 单类反编译或导出源码 ZIP；支持隔离超时线程池、默认 CFR 失败自动切 Vineflower、UTF-8 合法标识符文件名保留、内部类自动去重与 Dalvik Jasm `.jasm` 兜底 |
-| 搜索 | 字符串常量（含 `filter` 与 `location_kind`）、自动兼容 `\uXXXX` 与原始 Unicode 的 JVM/DEX 指令与反编译源码搜索、`exact`/`contains`/`regex` 成员查询（含独立 `descriptor_match`）、结构与 opcode 查询、调用图（含 JVM 未解析外部边、内嵌归档来源路径、Android `invoke-super` 继承解析与会话缓存） |
+| 搜索 | 字符串常量（含 `filter` 与 `location_kind`）、数值常量（`search_numbers`：精确/比较/区间/`any_of`，支持 `0x` 十六进制）、自动兼容 `\uXXXX` 与原始 Unicode 的 JVM/DEX 指令与反编译源码搜索、`exact`/`contains`/`regex` 成员查询（含独立 `descriptor_match`）、结构与 opcode 查询、类/方法相似度搜索（`search_similar`）、继承层级查询（`class_hierarchy`）与调用图（接入 Recaf 原生未解析外部调用边、内嵌归档来源路径、Android `invoke-super` 继承解析与会话缓存） |
 | 重命名 | 精确分派族全层级重命名与写后校验（默认拦截 `AutoCloseable` 等外部库覆盖方法）；自动同步 JAR `MANIFEST.MF` + `META-INF/services/*` 与 APK 二进制 `AndroidManifest.xml`，支持 Mixin `package` 相对路径扫描与七种映射格式无损导出/导入 |
 | 修改 JVM | 编译替换 Java 源码（支持外部 `classpath`、内嵌 JAR 虚拟类路径与 `dry_run`）、运行白名单 Recaf 反混淆转换、ASM 字节码校验门禁保护的 Jasm 方法补丁（支持 `\uXXXX`/点分类名归一化与 `did_you_mean` 提示） |
 | 分析与修改 APK/DEX | 多 DEX 浏览/搜索/调用图、可编辑 Dalvik Jasm 方法补丁、符号重映射、单类 DEX 重建 |
 | 脚本自动化 | 编译并执行与当前 Recaf 版本匹配的 Java 脚本，支持结构化返回及主资源 + 内嵌资源类变更追踪 |
 | 会话管理 | 多并发隔离 Worker（启动前魔数快速校验与重复打开提醒）、JAR/APK/DEX 原子保存（JAR `MANIFEST.MF` 置首、重命名类保留原槽位、`jar_signature_status`、APK 16 KiB `.so` 页对齐、DEX 重写体积差统计、未改动 DEX/嵌套 JAR 原样保留）、按需脏状态自动保存与异常恢复 |
 
-全部 28 个工具都会在首次 `tools/list` 时一次性公布，客户端无需支持动态工具列表通知。
+全部 32 个工具都会在首次 `tools/list` 时一次性公布，客户端无需支持动态工具列表通知。
 
 ## 环境要求
 
 - **JDK 25**：用于项目构建与启动 Worker 进程（插件生成 Java 22 兼容字节码；`patch_class`
   需要带 `javac` 的完整 JDK，不能使用 JRE）。
-- **Recaf 4 通用可执行 JAR**（`recaf-*-jar-with-dependencies.jar`）：`1.2.1`
-  适配 [Recaf 提交 `42368be5`](https://github.com/Col-E/Recaf/commit/42368be5126f737ffa99229d707ae013aacc490f)
-  （2026-11-02），包含 Jasm 3.2 以及 Recaf 原生结构查询与多阶段转换计划 API。升级插件时请同步更新旧版 Recaf 快照。
+- **Recaf 4 通用可执行 JAR**（`recaf-*-jar-with-dependencies.jar`）：当前构建
+  适配 [Recaf 提交 `abf3da39`](https://github.com/Col-E/Recaf/commit/abf3da39b3cf9d86e1ac44b687fe144411bfc239)
+  （2026-12-21），包含 Jasm 3.2.1、重构后的 `SearchFeedback` 类继承体系、Recaf 原生分析/相似度/结构查询服务与最新反混淆转换器。升级插件时请同步更新旧版 Recaf 快照。
 - **Python 3.11+** 与 [`uv`](https://docs.astral.sh/uv/)。
 
 Worker 启动时会在会话就绪前校验所需的 Recaf、Jasm 与 DEX API 边界。
@@ -188,25 +188,29 @@ Windows 包管理器生成的 `java` 垫片（Scoop、Chocolatey、mise、jabba 
 
 | 工具 | 用途 | 关键选项 / 输出 |
 | --- | --- | --- |
-| `workspace_info` | 汇总工作区资源 | JVM/Android/文件计数、逐 DEX 明细 `android_bundles` 与内嵌归档 `embedded_resources` |
+| `workspace_info` | 汇总工作区资源 | JVM/Android/文件计数、`patched_class_count`、逐 DEX 明细 `android_bundles` 与内嵌归档 `embedded_resources` |
+| `analyze_workspace` | 执行工作区侦察分析 | 入口点发现（JVM/Android/Minecraft）、反逆向指标（非法命名、导入修复类、可选 `transformer_impact`）、Android 权限与等级、文件多算法哈希、JAR 签名证书 |
 | `list_classes` | 列出内部类名 | 支持 `scope`、`dex_name`、`resource`、`include_embedded`、`filter` 与作用域提示 |
 | `list_files` | 列出非 class 归档条目 | 支持 `resource`、`include_embedded`、字节大小、类型（`android_binary_xml`、`android_arsc` 等）与字符集 |
 | `read_file` | 读取归档内单个文件 | 支持 `auto`/`text`/`base64`（含解码 `resources.arsc` 及读取多层嵌套内嵌 JAR 原始字节）、`resource`、双哈希与 `if_sha256` |
 | `write_file` | 编辑或删除主归档资源条目 | 支持 `content_text`、`content_base64`、`old_text`+`new_text`（`replace_all`）、`delete`、`expected_sha256` 与 `dry_run` |
 | `decompile_class` | 反编译单个类 | 隔离超时线程池、默认 CFR 失败自动切 Vineflower（`decompiler_fallback_from`）、Dalvik Jasm 兜底、`\uXXXX`/点分类名归一化与 `did_you_mean` |
 | `export_sources` | 批量导出反编译源码 ZIP | 原子生成含 `_recaf-mcp/manifest.json` 的 ZIP，保留 UTF-8 合法标识符文件名，默认折叠内部类（`include_inner_classes`）并将失败 Android 类兜底导出为 `.jasm` |
-| `get_class_bytecode` | 读取类字节码 | Base64 分页返回 `.class`（区分 `original_classfile` / `modified_classfile`）或重建单类 `.dex`；支持 `resource` |
+| `get_class_bytecode` | 读取类字节码 | Base64 分页返回 `.class`（区分 `original_classfile` / `modified_classfile` 与 `patched_on_import`）或重建单类 `.dex`；支持 `resource` |
 
 ### 搜索与调用图
 
 | 工具 | 用途 | 适用场景 |
 | --- | --- | --- |
 | `search_strings` | 搜索常量池与 DEX 字符串 | 子串或 `regex=true` 匹配，支持 `filter`、`location_kind` 与 `resource` / `include_embedded` |
+| `search_numbers` | 搜索 JVM/DEX 数值常量 | 支持 `equal`/`not`/`gt`/`gte`/`lt`/`lte`/`range`/`any_of`（十进制、`0x` 十六进制、`0b` 二进制、`L`/`f`/`d`、`NaN`/`Infinity`）、`filter` 与 `resource` / `include_embedded` |
 | `search_instructions` | 搜索 JVM/DEX 字节码指令 | 推荐的全包快速搜索方式，自动兼容 `\uXXXX` 与原始 Unicode；支持 `resource` / `include_embedded` |
 | `search_code` | 搜索反编译/兜底源码行 | 支持 `filter`、`per_class_timeout_sec`、`\uXXXX`/原始 Unicode 归一化、Android Dalvik Jasm 兜底（`fallback_classes`）与 `include_embedded` |
 | `search_members` | 查找字段/方法声明与引用 | 默认 `match="exact"` 精确匹配（可选 `"contains"` / `"regex"`）与独立 `descriptor_match`；精确 `owner` 走 $O(1)$ 直查 |
 | `search_structure` | 按结构与原生 opcode 匹配类 | 原生 Recaf `ClassQuery`：访问标志、成员约束与 VM opcode 多重集；支持 `include_embedded` |
-| `call_graph` | 分析方法调用方与被调用方 | 补全 JVM 未解析外部边与内嵌 `resource` 路径；Android `invoke-super` 继承解析、正向懒遍历与反向图会话缓存（`graph_dex_scope`） |
+| `search_similar` | 搜索相似类或相似方法 | 基于 Recaf `SimilaritySearchService` 指令指纹与结构评分，支持 `min_similarity`、`parameter_match`、`return_match`、`member_order` |
+| `class_hierarchy` | 查询类继承层级 | 查询父类链、接口与全部子类/实现类（同时支持工作区类、JDK 类与未加载外部基类） |
+| `call_graph` | 分析方法调用方与被调用方 | 接入 Recaf 原生未解析 JVM 外部调用边与内嵌 `resource` 路径；Android `invoke-super` 继承解析、正向懒遍历与反向图会话缓存（`graph_dex_scope`） |
 
 ### 重命名、转换与字节码补丁
 
@@ -226,8 +230,8 @@ Windows 包管理器生成的 `java` 垫片（Scoop、Chocolatey、mise、jabba 
   `frame_removal`、`dead_code`、`goto_inlining`、`redundant_try_catch`、
   `long_annotations`、`long_exceptions`、`duplicate_catches`、
   `variable_table_normalization`、`opaque_constants`、`opaque_predicates`、
-  `variable_folding`、`static_value_inlining`、`call_result_inlining` 与
-  `invokedynamic_inlining`。参数范围与多阶段配置详见
+  `variable_folding`、`static_value_inlining`、`call_result_inlining`、
+  `invokedynamic_inlining`、`unused_members` 与 `constant_arg_cloning`。参数范围与多阶段配置详见
   [recaf-mcp-bridge/README.md](recaf-mcp-bridge/README.md)。
 - **Dalvik Jasm 补丁（`get_method_assembly` / `patch_instructions`）：** Jasm 3.2
   会根据指令自动计算 Dalvik 寄存器帧大小，同时支持 `p0`/`this` 参数别名与物理

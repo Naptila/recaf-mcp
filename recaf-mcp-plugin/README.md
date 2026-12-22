@@ -108,8 +108,8 @@ Every public call has a private operation ID and a cost-based deadline:
 | Timeout | Tools |
 | --- | --- |
 | 15 seconds | `workspace_info`, `list_classes`, `list_files`, `get_class_bytecode`, `get_recaf_script_help` |
-| 60 seconds | `read_file`, `write_file`, `decompile_class`, `search_strings`, `search_instructions`, `search_members`, `search_structure`, `rename_symbol`, `export_mappings`, `get_method_assembly` |
-| 120 seconds | `search_code`, `call_graph`, `patch_instructions` |
+| 60 seconds | `read_file`, `write_file`, `decompile_class`, `search_strings`, `search_numbers`, `search_instructions`, `search_members`, `search_structure`, `class_hierarchy`, `rename_symbol`, `export_mappings`, `get_method_assembly` |
+| 120 seconds | `search_code`, `search_similar`, `analyze_workspace`, `call_graph`, `patch_instructions` |
 | 300 seconds | `apply_mappings`, `transform_workspace`, `patch_class`, `run_recaf_script` |
 | 1,800 seconds | `export_sources` |
 
@@ -124,8 +124,13 @@ The catalog order and base schemas are fixed for a plugin build. The plugin
 never defines the Bridge-owned `database` property.
 
 - `workspace_info`: bounded primary/supporting resource summary including
-  per-DEX `android_bundles` (`dex_name`, `class_count`, `dex_version`,
-  `dirty_count`) and nested `embedded_resources`.
+  `patched_class_count`, per-DEX `android_bundles` (`dex_name`, `class_count`,
+  `dex_version`, `dirty_count`) and nested `embedded_resources`.
+- `analyze_workspace`: runs Recaf's `EntryAnalysisService`,
+  `AntiReversalAnalysisService` (`IllegalNameAntiReversalAnalyzer` and opt-in
+  `TransformerImpactAntiReversalAnalyzer`), `AndroidAnalysisService`, and
+  `FileMetadataAnalysisService` with selectable `sections`, optional embedded
+  `resource`, and bounded `max_items` (1–500).
 - `list_classes`: sorted JVM and/or Android names across primary or embedded
   resources (`resource`, `include_embedded`), 20-entry default pages capped at
   500, plus scope/embedded hints when `scope` is omitted.
@@ -167,8 +172,8 @@ never defines the Bridge-owned `database` property.
   percent-escaped. `_recaf-mcp/manifest.json` records every selected class and
   per-class failures. The response reports partial/completed counts, bounded
   failure details, archive size/entries, and SHA-256.
-- `search_strings`, `search_instructions`, and `search_code`: literal/regex
-  search, 500-character query, 10-item default/200-item maximum pages, 20,000
+- `search_strings`, `search_numbers`, `search_instructions`, and `search_code`: literal/regex
+  or numeric (`equal`/`not`/`gt`/`gte`/`lt`/`lte`/`range`/`any_of`) search, 500-character query, 10-item default/200-item maximum pages, 20,000
   collected-hit cap, and bounded values/lines. `search_instructions` uses Recaf assembler-form
   instructions without decompilation and is the preferred whole-JAR search.
   `search_code` supports an optional canonical installed decompiler name,
@@ -211,15 +216,25 @@ never defines the Bridge-owned `database` property.
   output path, and does not export a rewritten archive.
 - `call_graph`: callers/callees to depth five, 10,000 vertices and 20,000
   edges. Unresolved JDK/third-party methods remain visible as boundary edges
+  (sourced from Recaf's native `CallGraph.getUnresolvedCalls()` plus
+  `invokedynamic` handle inspection)
   but are not expanded by default; `stop_at_external=false` opts into the
   broader graph. Results report how many unique external vertices were
   stopped. JVM scope uses Recaf's call graph; Android scope indexes symbolic
   DEX invoke instructions and reverse callers across the selected DEX classes.
+- `class_hierarchy`: superclasses, interfaces, transitive supertypes, and paged
+  subtypes/implementors backed by Recaf's `InheritanceGraph` plus a local
+  primary/embedded subtype index for external base classes.
+- `search_similar`: class or method similarity search via Recaf's
+  `SimilaritySearchService` with configurable threshold, parameter/return/order
+  match modes, score breakdowns, and cancellation-aware filtering.
 - `transform_workspace`: reviewed transformer aliases only, primary JVM scope,
   typed per-run `options`, up to eight ordered native Recaf `phases` with unique
   IDs and one to three passes each, and per-phase statuses/counts. Extra aliases
   cover synthetic modifier removal, long annotations/exceptions, duplicate catches, variable tables,
-  constant/predicate/variable folding, and static/call/invokedynamic inlining.
+  constant/predicate/variable folding, static/call/invokedynamic inlining,
+  unused member removal (`unused_members`), and constant-argument method cloning
+  (`constant_arg_cloning`).
   The existing four conservative metadata defaults are unchanged. All phases
   run on detached JVM class bundles (including multi-release bundles), capped
   at 256 MiB of snapshot class bytes including supporting resources. Nested
