@@ -3,6 +3,7 @@ package me.naptila.recafmcp.mcp.tools;
 import me.naptila.recafmcp.mcp.util.ToolCancellation;
 import software.coley.recaf.info.JvmClassInfo;
 import software.coley.recaf.info.builder.JvmClassInfoBuilder;
+import software.coley.recaf.info.properties.builtin.OriginalClassNameProperty;
 import software.coley.recaf.workspace.model.BasicWorkspace;
 import software.coley.recaf.workspace.model.Workspace;
 import software.coley.recaf.workspace.model.bundle.BasicJvmClassBundle;
@@ -76,7 +77,12 @@ final class TransformationWorkspaceSupport implements AutoCloseable {
             if (bytes > MAX_SNAPSHOT_BYTES) {
                 throw new IllegalArgumentException("JVM transformation snapshot exceeds 256 MiB; use a smaller workspace");
             }
-            target.put(new JvmClassInfoBuilder(bytecode, info.getClassReaderFlags()).build());
+            JvmClassInfo copy = new JvmClassInfoBuilder(bytecode, info.getClassReaderFlags()).build();
+            String existingOriginal = OriginalClassNameProperty.get(info);
+            if (existingOriginal != null) {
+                OriginalClassNameProperty.set(copy, existingOriginal);
+            }
+            target.put(copy);
             if (primary) {
                 originalBytes.put(info.getName(), bytecode.clone());
                 originalClasses.put(info.getName(), info);
@@ -89,11 +95,17 @@ final class TransformationWorkspaceSupport implements AutoCloseable {
     }
 
     List<String> modifiedClasses(String prefix) {
+        return modifiedClasses(prefix, false);
+    }
+
+    List<String> modifiedClasses(String prefix, boolean allowMappingSideEffects) {
         TreeSet<String> modified = new TreeSet<>();
         snapshots.forEach((live, snapshot) -> snapshot.copy().forEach(info -> {
             ToolCancellation.check();
             if (!Arrays.equals(snapshot.bytes().get(info.getName()), info.getBytecode())) {
-                requireScope(info.getName(), prefix);
+                if (!allowMappingSideEffects) {
+                    requireScope(info.getName(), prefix);
+                }
                 modified.add(info.getName());
             }
         }));
@@ -101,11 +113,23 @@ final class TransformationWorkspaceSupport implements AutoCloseable {
     }
 
     List<String> removedClasses(String prefix) {
+        return removedClasses(prefix, false, Map.of());
+    }
+
+    List<String> removedClasses(String prefix,
+                                boolean allowMappingSideEffects,
+                                Map<String, String> jvmRenames) {
         TreeSet<String> removed = new TreeSet<>();
         snapshots.forEach((live, snapshot) -> snapshot.bytes().keySet().forEach(name -> {
             ToolCancellation.check();
             if (!snapshot.copy().containsKey(name)) {
-                requireScope(name, prefix);
+                String renamedTo = jvmRenames.get(name);
+                if (renamedTo != null && snapshot.copy().containsKey(renamedTo)) {
+                    return;
+                }
+                if (!allowMappingSideEffects) {
+                    requireScope(name, prefix);
+                }
                 removed.add(name);
             }
         }));
@@ -113,6 +137,18 @@ final class TransformationWorkspaceSupport implements AutoCloseable {
     }
 
     void commit(String prefix) {
+        commit(prefix, false, Map.of());
+    }
+
+    void commit(String prefix,
+                boolean allowMappingSideEffects,
+                Map<String, String> jvmRenames) {
+        Map<String, String> reverseRenames = new TreeMap<>();
+        jvmRenames.forEach((oldName, newName) -> {
+            if (oldName != null && newName != null && !oldName.equals(newName)) {
+                reverseRenames.put(newName, oldName);
+            }
+        });
         // Finish all validation and cancellation checks before the first live write.
         Map<JvmClassBundle, List<JvmClassInfo>> stagedUpdates = new IdentityHashMap<>();
         Map<JvmClassBundle, List<String>> stagedRemovals = new IdentityHashMap<>();
@@ -126,7 +162,9 @@ final class TransformationWorkspaceSupport implements AutoCloseable {
             for (String name : snapshot.bytes().keySet()) {
                 ToolCancellation.check();
                 if (!snapshot.copy().containsKey(name)) {
-                    requireScope(name, prefix);
+                    if (!allowMappingSideEffects) {
+                        requireScope(name, prefix);
+                    }
                     removals.add(name);
                 }
             }
@@ -134,7 +172,17 @@ final class TransformationWorkspaceSupport implements AutoCloseable {
             for (JvmClassInfo info : snapshot.copy()) {
                 ToolCancellation.check();
                 if (!Arrays.equals(snapshot.bytes().get(info.getName()), info.getBytecode())) {
-                    requireScope(info.getName(), prefix);
+                    if (!allowMappingSideEffects) {
+                        requireScope(info.getName(), prefix);
+                    }
+                    if (OriginalClassNameProperty.get(info) == null) {
+                        String priorName = reverseRenames.get(info.getName());
+                        if (priorName != null) {
+                            JvmClassInfo orig = snapshot.classes().get(priorName);
+                            String origName = orig == null ? null : OriginalClassNameProperty.get(orig);
+                            OriginalClassNameProperty.set(info, origName != null ? origName : priorName);
+                        }
+                    }
                     updates.add(info);
                 }
             }

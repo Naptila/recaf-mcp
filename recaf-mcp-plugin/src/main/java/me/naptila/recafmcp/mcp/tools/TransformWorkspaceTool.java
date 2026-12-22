@@ -21,16 +21,27 @@ import software.coley.recaf.services.deobfuscation.transform.generic.SyntheticMo
 import software.coley.recaf.services.deobfuscation.transform.generic.UnknownAttributeRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.CallResultInliningTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.ConstantArgumentCloningTransformer;
+import software.coley.recaf.services.deobfuscation.transform.generic.CycleClassRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.DuplicateCatchMergingTransformer;
+import software.coley.recaf.services.deobfuscation.transform.generic.EnumNameRestorationTransformer;
+import software.coley.recaf.services.deobfuscation.transform.generic.IllegalNameMappingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.InvokeDynamicInliningTransformer;
+import software.coley.recaf.services.deobfuscation.transform.generic.KotlinNameRestorationTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.LongAnnotationRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.LongExceptionRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.OpaqueConstantFoldingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.OpaquePredicateFoldingTransformer;
+import software.coley.recaf.services.deobfuscation.transform.generic.SourceNameRestorationTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.StaticValueInliningTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.UnusedMemberRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.VariableFoldingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.VariableTableNormalizingTransformer;
+import software.coley.recaf.services.deobfuscation.transform.specific.dasho.DashOpaqueSeedFoldingTransformer;
+import software.coley.recaf.services.deobfuscation.transform.specific.zkm.ZkmDecryptionCleanupTransformer;
+import software.coley.recaf.services.deobfuscation.transform.specific.zkm.ZkmParameterUnpackingTransformer;
+import software.coley.recaf.services.mapping.IntermediateMappings;
+import software.coley.recaf.services.mapping.aggregate.AggregateMappingManager;
+import software.coley.recaf.services.mapping.aggregate.AggregatedMappings;
 import software.coley.recaf.services.transform.JvmClassTransformer;
 import software.coley.recaf.services.transform.JvmTransformResult;
 import software.coley.recaf.services.transform.TransformationApplier;
@@ -86,10 +97,16 @@ public final class TransformWorkspaceTool implements McpTool {
 
     public TransformWorkspaceTool(WorkspaceManager workspaceManager,
                                   TransformationApplierService applierService) {
+        this(workspaceManager, applierService, null);
+    }
+
+    public TransformWorkspaceTool(WorkspaceManager workspaceManager,
+                                  TransformationApplierService applierService,
+                                  AggregateMappingManager aggregateMappingManager) {
         this(
                 workspaceManager::hasCurrentWorkspace,
                 workspaceManager::getCurrent,
-                (workspace, request) -> transform(workspace, request, applierService)
+                (workspace, request) -> transform(workspace, request, applierService, aggregateMappingManager)
         );
     }
 
@@ -155,7 +172,8 @@ public final class TransformWorkspaceTool implements McpTool {
 
     private static TransformSummary transform(Workspace workspace,
                                               TransformRequest request,
-                                              TransformationApplierService service) throws Exception {
+                                              TransformationApplierService service,
+                                              AggregateMappingManager aggregateMappingManager) throws Exception {
         try (var snapshot = new TransformationWorkspaceSupport(workspace)) {
             Workspace detached = snapshot.workspace();
             TransformationApplier applier = service.newApplier(detached);
@@ -185,6 +203,7 @@ public final class TransformWorkspaceTool implements McpTool {
             Set<String> plannedRemoved = new java.util.TreeSet<>();
             List<TransformFailure> failures = new ArrayList<>();
             List<PhaseSummary> phases = new ArrayList<>();
+            AggregatedMappings combinedMappings = new AggregatedMappings(workspace);
             for (var phase : result.phaseResults()) {
                 JvmTransformResult output = phase.result();
                 int modifiedCount = 0;
@@ -200,8 +219,9 @@ public final class TransformWorkspaceTool implements McpTool {
                     });
                     output.getTransformerFailures().forEach((path, errors) -> errors.forEach((type, failure) ->
                             failures.add(new TransformFailure(path.getValue().getName(), alias(type), exceptionMessage(failure)))));
-                    if (!output.getMappingsToApply().isEmpty()) {
-                        throw new IllegalStateException("allowlisted transformation unexpectedly produced mappings");
+                    IntermediateMappings phaseMappings = output.getMappingsToApply();
+                    if (phaseMappings != null && !phaseMappings.isEmpty()) {
+                        combinedMappings.update(phaseMappings);
                     }
                 }
                 if (!phase.status().isSuccess() && !phase.status().name().equals("SKIPPED")
@@ -215,20 +235,45 @@ public final class TransformWorkspaceTool implements McpTool {
                     .thenComparing(TransformFailure::transformer));
             Map<String, Integer> modifications = new LinkedHashMap<>();
             modifiedByTransformer.forEach((alias, names) -> modifications.put(alias, names.size()));
+            boolean hasMappings = !combinedMappings.isEmpty();
+            Map<String, String> jvmRenames = new LinkedHashMap<>();
+            combinedMappings.getClasses().forEach((oldName, mapping) -> {
+                if (mapping != null && mapping.getNewName() != null && !oldName.equals(mapping.getNewName())) {
+                    jvmRenames.put(oldName, mapping.getNewName());
+                }
+            });
+            MappingCounts mappingCounts = new MappingCounts(
+                    combinedMappings.getClasses().size(),
+                    combinedMappings.getFields().values().stream().mapToInt(List::size).sum(),
+                    combinedMappings.getMethods().values().stream().mapToInt(List::size).sum(),
+                    combinedMappings.getVariables().values().stream().mapToInt(List::size).sum()
+            );
             boolean complete = result.isComplete() && failures.isEmpty();
             List<String> modified = List.copyOf(plannedModified);
             List<String> removed = List.copyOf(plannedRemoved);
+            EntryPointMetadataSupport.SyncResult syncResult = null;
             if (complete) {
                 // Only the final phase remains unapplied; earlier phases modified the isolated snapshot.
                 result.apply();
-                modified = snapshot.modifiedClasses(request.classPrefix());
-                removed = snapshot.removedClasses(request.classPrefix());
+                modified = snapshot.modifiedClasses(request.classPrefix(), hasMappings);
+                removed = snapshot.removedClasses(request.classPrefix(), hasMappings, jvmRenames);
                 if (!request.dryRun()) {
-                    snapshot.commit(request.classPrefix());
+                    snapshot.commit(request.classPrefix(), hasMappings, jvmRenames);
+                    if (hasMappings && aggregateMappingManager != null) {
+                        aggregateMappingManager.updateAggregateMappings(combinedMappings);
+                    }
+                }
+                if (!jvmRenames.isEmpty()) {
+                    syncResult = EntryPointMetadataSupport.syncClassRenames(
+                            workspace,
+                            jvmRenames,
+                            Map.of(),
+                            !request.dryRun()
+                    );
                 }
             }
             return new TransformSummary(modified, removed, modifications, failures,
-                    new MappingCounts(0, 0, 0, 0), complete && !request.dryRun(), phases);
+                    mappingCounts, complete && !request.dryRun(), phases, syncResult);
         }
     }
 
@@ -357,6 +402,9 @@ public final class TransformWorkspaceTool implements McpTool {
         mappings.addProperty("methods", summary.mappingCounts().methods());
         mappings.addProperty("variables", summary.mappingCounts().variables());
         structured.add("mapping_counts", mappings);
+        if (summary.syncResult() != null) {
+            EntryPointMetadataSupport.addSyncMetadata(structured, summary.syncResult());
+        }
         return structured;
     }
 
@@ -425,6 +473,14 @@ public final class TransformWorkspaceTool implements McpTool {
         allowed.put("invokedynamic_inlining", InvokeDynamicInliningTransformer.class);
         allowed.put("unused_members", UnusedMemberRemovingTransformer.class);
         allowed.put("constant_arg_cloning", ConstantArgumentCloningTransformer.class);
+        allowed.put("cycle_class_removal", CycleClassRemovingTransformer.class);
+        allowed.put("illegal_name_mapping", IllegalNameMappingTransformer.class);
+        allowed.put("source_name_restoration", SourceNameRestorationTransformer.class);
+        allowed.put("enum_name_restoration", EnumNameRestorationTransformer.class);
+        allowed.put("kotlin_name_restoration", KotlinNameRestorationTransformer.class);
+        allowed.put("dasho_opaque_seed_folding", DashOpaqueSeedFoldingTransformer.class);
+        allowed.put("zkm_decryption_cleanup", ZkmDecryptionCleanupTransformer.class);
+        allowed.put("zkm_parameter_unpacking", ZkmParameterUnpackingTransformer.class);
         return Map.copyOf(allowed);
     }
 
@@ -511,11 +567,17 @@ public final class TransformWorkspaceTool implements McpTool {
                             List<TransformFailure> failures,
                             MappingCounts mappingCounts,
                             boolean applied,
-                            List<PhaseSummary> phases) {
+                            List<PhaseSummary> phases,
+                            EntryPointMetadataSupport.SyncResult syncResult) {
         TransformSummary(List<String> modifiedClasses, List<String> removedClasses,
                          Map<String, Integer> modifications, List<TransformFailure> failures,
                          MappingCounts mappingCounts, boolean applied) {
-            this(modifiedClasses, removedClasses, modifications, failures, mappingCounts, applied, List.of());
+            this(modifiedClasses, removedClasses, modifications, failures, mappingCounts, applied, List.of(), null);
+        }
+        TransformSummary(List<String> modifiedClasses, List<String> removedClasses,
+                         Map<String, Integer> modifications, List<TransformFailure> failures,
+                         MappingCounts mappingCounts, boolean applied, List<PhaseSummary> phases) {
+            this(modifiedClasses, removedClasses, modifications, failures, mappingCounts, applied, phases, null);
         }
         private int failureCount() {
             return failures.size();

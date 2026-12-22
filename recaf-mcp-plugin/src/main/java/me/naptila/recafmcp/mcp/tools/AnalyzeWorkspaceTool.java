@@ -33,6 +33,7 @@ import software.coley.recaf.services.analysis.metadata.FileMetadataAnalysisServi
 import software.coley.recaf.services.analysis.metadata.HashAlgorithm;
 import software.coley.recaf.services.analysis.metadata.JarCertificateResult;
 import software.coley.recaf.services.analysis.metadata.JarSigningReport;
+import software.coley.recaf.services.deobfuscation.transform.generic.CycleClassRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.DuplicateAnnotationRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.IllegalAnnotationRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.IllegalSignatureRemovingTransformer;
@@ -96,6 +97,7 @@ public final class AnalyzeWorkspaceTool implements McpTool {
             "max_items"
     );
     private static final Map<Class<? extends JvmClassTransformer>, String> TRANSFORMER_ALIASES = Map.of(
+            CycleClassRemovingTransformer.class, "cycle_class_removal",
             DuplicateAnnotationRemovingTransformer.class, "duplicate_annotations",
             IllegalAnnotationRemovingTransformer.class, "illegal_annotations",
             IllegalSignatureRemovingTransformer.class, "illegal_signatures",

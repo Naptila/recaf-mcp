@@ -279,7 +279,11 @@ public class RecafMCPPlugin implements Plugin {
                     ),
                     new CallGraphTool(workspaceManager, callGraphService),
                     new ClassHierarchyTool(workspaceManager, inheritanceGraphService),
-                    new TransformWorkspaceTool(workspaceManager, transformationApplierService),
+                    new TransformWorkspaceTool(
+                            workspaceManager,
+                            transformationApplierService,
+                            aggregateMappingManager
+                    ),
                     new PatchClassTool(workspaceManager, javacCompiler),
                     new GetMethodAssemblyTool(workspaceManager, assemblerPipelineManager),
                     new PatchInstructionsTool(workspaceManager, assemblerPipelineManager),
