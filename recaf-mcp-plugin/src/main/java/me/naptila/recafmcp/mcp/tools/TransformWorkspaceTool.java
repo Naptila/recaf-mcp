@@ -20,6 +20,7 @@ import software.coley.recaf.services.deobfuscation.transform.generic.RedundantTr
 import software.coley.recaf.services.deobfuscation.transform.generic.SyntheticModifierRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.UnknownAttributeRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.CallResultInliningTransformer;
+import software.coley.recaf.services.deobfuscation.transform.generic.ConstantArgumentCloningTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.DuplicateCatchMergingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.InvokeDynamicInliningTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.LongAnnotationRemovingTransformer;
@@ -27,6 +28,7 @@ import software.coley.recaf.services.deobfuscation.transform.generic.LongExcepti
 import software.coley.recaf.services.deobfuscation.transform.generic.OpaqueConstantFoldingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.OpaquePredicateFoldingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.StaticValueInliningTransformer;
+import software.coley.recaf.services.deobfuscation.transform.generic.UnusedMemberRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.VariableFoldingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.VariableTableNormalizingTransformer;
 import software.coley.recaf.services.transform.JvmClassTransformer;
@@ -421,6 +423,8 @@ public final class TransformWorkspaceTool implements McpTool {
         allowed.put("static_value_inlining", StaticValueInliningTransformer.class);
         allowed.put("call_result_inlining", CallResultInliningTransformer.class);
         allowed.put("invokedynamic_inlining", InvokeDynamicInliningTransformer.class);
+        allowed.put("unused_members", UnusedMemberRemovingTransformer.class);
+        allowed.put("constant_arg_cloning", ConstantArgumentCloningTransformer.class);
         return Map.copyOf(allowed);
     }
 

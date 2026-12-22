@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import me.naptila.recafmcp.mcp.util.ToolArguments;
 import software.coley.recaf.services.deobfuscation.transform.generic.CallResultInliningTransformer;
+import software.coley.recaf.services.deobfuscation.transform.generic.ConstantArgumentCloningTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.DuplicateCatchMergingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.GotoInliningTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.InvokeDynamicInliningTransformer;
@@ -12,6 +13,7 @@ import software.coley.recaf.services.deobfuscation.transform.generic.LongAnnotat
 import software.coley.recaf.services.deobfuscation.transform.generic.LongExceptionRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.RedundantTryCatchRemovingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.generic.StaticValueCollectionTransformer;
+import software.coley.recaf.services.deobfuscation.transform.generic.UnusedMemberRemovingTransformer;
 import software.coley.recaf.services.transform.TransformationParameters;
 
 import java.util.ArrayList;
@@ -31,9 +33,13 @@ final class TransformationPlanSupport {
             integer("static_value_inlining", "max_steps", StaticValueCollectionTransformer.KEY_MAX_STEPS, 20000, 1, 1000000),
             integer("call_result_inlining", "max_steps", CallResultInliningTransformer.KEY_MAX_STEPS, 20000, 1, 1000000),
             integer("invokedynamic_inlining", "max_steps", InvokeDynamicInliningTransformer.KEY_MAX_STEPS, 20000, 1, 1000000),
+            integer("constant_arg_cloning", "max_callee_size", ConstantArgumentCloningTransformer.KEY_MAX_CALLEE_SIZE, 800, 1, 100000),
+            integer("constant_arg_cloning", "max_clones_per_callee", ConstantArgumentCloningTransformer.KEY_MAX_CLONES_PER_CALLEE, 32, 1, 1024),
+            integer("constant_arg_cloning", "max_total_clones", ConstantArgumentCloningTransformer.KEY_MAX_TOTAL_CLONES, 2000, 1, 100000),
             bool("goto_inlining", "backwards_switch_flow", GotoInliningTransformer.KEY_BACKWARDS_SWITCH_FLOW),
             bool("redundant_try_catch", "delete_junk_workspace_exceptions", RedundantTryCatchRemovingTransformer.KEY_DELETE_JUNK_WORKSPACE_EXCEPTIONS),
-            bool("call_result_inlining", "evaluate_class_initializers", CallResultInliningTransformer.KEY_EVALUATE_CLASS_INITIALIZERS)
+            bool("call_result_inlining", "evaluate_class_initializers", CallResultInliningTransformer.KEY_EVALUATE_CLASS_INITIALIZERS),
+            bool("unused_members", "respect_reflection", UnusedMemberRemovingTransformer.KEY_RESPECT_REFLECTION, true)
     );
 
     private TransformationPlanSupport() {}
@@ -188,7 +194,11 @@ final class TransformationPlanSupport {
     }
 
     private static Option bool(String alias, String name, String key) {
-        return new Option(alias, name, key, false, 0, 0);
+        return bool(alias, name, key, false);
+    }
+
+    private static Option bool(String alias, String name, String key, boolean defaultValue) {
+        return new Option(alias, name, key, defaultValue, 0, 0);
     }
 
     private record Option(String transformer, String name, String nativeKey, Object defaultValue, int minimum, int maximum) {}

@@ -124,6 +124,16 @@ public record RecafRuntimeInfo(String version, String commit, List<String> error
                     false,
                     loader
             );
+            Class.forName(
+                    "software.coley.recaf.services.deobfuscation.transform.generic.UnusedMemberRemovingTransformer",
+                    false,
+                    loader
+            );
+            Class.forName(
+                    "software.coley.recaf.services.deobfuscation.transform.generic.ConstantArgumentCloningTransformer",
+                    false,
+                    loader
+            );
         });
         return new RecafRuntimeInfo(version, commit, errors);
     }
