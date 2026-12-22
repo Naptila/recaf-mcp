@@ -8,6 +8,7 @@ import me.naptila.recafmcp.mcp.McpTool;
 import me.naptila.recafmcp.mcp.util.ToolArguments;
 import software.coley.recaf.info.AndroidClassInfo;
 import software.coley.recaf.info.JvmClassInfo;
+import software.coley.recaf.info.properties.builtin.PatchedClassProperty;
 import software.coley.recaf.services.workspace.WorkspaceManager;
 import software.coley.recaf.workspace.model.Workspace;
 
@@ -174,6 +175,7 @@ public final class GetClassBytecodeTool implements McpTool {
                     dirty ? "modified_classfile" : "original_classfile"
             );
             structured.addProperty("original_bytes", !dirty);
+            structured.addProperty("patched_on_import", PatchedClassProperty.get(jvmClassInfo));
             structured.addProperty("classfile_version", jvmClassInfo.getVersion());
             structured.addProperty("java_version", jvmClassInfo.getVersion() - 44);
             structured.add("dex_version", JsonNull.INSTANCE);
@@ -181,6 +183,7 @@ public final class GetClassBytecodeTool implements McpTool {
             structured.addProperty("format", "dex");
             structured.addProperty("representation", "reconstructed_single_class_dex");
             structured.addProperty("original_bytes", false);
+            structured.addProperty("patched_on_import", false);
             structured.add("classfile_version", JsonNull.INSTANCE);
             structured.add("java_version", JsonNull.INSTANCE);
             structured.addProperty("dex_version", dexVersion);

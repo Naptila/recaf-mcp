@@ -97,6 +97,15 @@ public record RecafRuntimeInfo(String version, String commit, List<String> error
             requireReturn(searchFeedback.getMethod("doVisitFile", fileInfo), boolean.class);
             requireReturn(searchFeedback.getMethod("doAcceptResult", result), boolean.class);
         });
+        check(errors, "Recaf patched-class and unresolved call-graph API", () -> {
+            Class<?> info = Class.forName("software.coley.recaf.info.Info", false, loader);
+            Class<?> patched = Class.forName(
+                    "software.coley.recaf.info.properties.builtin.PatchedClassProperty", false, loader);
+            requireReturn(patched.getMethod("get", info), boolean.class);
+            Class<?> callGraph = Class.forName(
+                    "software.coley.recaf.services.callgraph.CallGraph", false, loader);
+            requireReturn(callGraph.getMethod("getUnresolvedCalls"), List.class);
+        });
         check(errors, "Recaf structural query API", () -> {
             Class<?> query = Class.forName("software.coley.recaf.services.search.query.structure.ClassQuery", false, loader);
             Class<?> builder = Class.forName("software.coley.recaf.services.search.query.structure.ClassQueryBuilder", false, loader);

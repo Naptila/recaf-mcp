@@ -4,7 +4,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import me.naptila.recafmcp.mcp.McpTool;
+import software.coley.recaf.info.JvmClassInfo;
 import software.coley.recaf.info.properties.builtin.InputFilePathProperty;
+import software.coley.recaf.info.properties.builtin.PatchedClassProperty;
 import software.coley.recaf.services.workspace.WorkspaceManager;
 import software.coley.recaf.workspace.model.Workspace;
 import software.coley.recaf.workspace.model.bundle.AndroidClassBundle;
@@ -97,6 +99,7 @@ public final class WorkspaceInfoTool implements McpTool {
         );
         primaryResult.addProperty("dirty_item_count", countDirtyItems(primary));
         primaryResult.addProperty("removed_item_count", countRemovedItems(primary));
+        primaryResult.addProperty("patched_class_count", countPatchedClasses(primary));
 
         JsonObject structuredContent = new JsonObject();
         structuredContent.addProperty("workspace_open", true);
@@ -191,6 +194,23 @@ public final class WorkspaceInfoTool implements McpTool {
                 + resource.fileBundleStreamRecursive()
                 .mapToInt(bundle -> bundle.getRemovedKeys().size())
                 .sum();
+    }
+
+    static int countPatchedClasses(WorkspaceResource resource) {
+        int count = 0;
+        for (JvmClassInfo classInfo : resource.getJvmClassBundle().values()) {
+            if (PatchedClassProperty.get(classInfo)) {
+                count++;
+            }
+        }
+        for (var bundle : resource.getVersionedJvmClassBundles().values()) {
+            for (JvmClassInfo classInfo : bundle.values()) {
+                if (PatchedClassProperty.get(classInfo)) {
+                    count++;
+                }
+            }
+        }
+        return count;
     }
 
     private static Path canonicalize(Path path) {

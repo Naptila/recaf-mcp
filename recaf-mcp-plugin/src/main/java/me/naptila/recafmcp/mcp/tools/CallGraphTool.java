@@ -13,6 +13,7 @@ import software.coley.recaf.services.callgraph.CallGraph;
 import software.coley.recaf.services.callgraph.CallGraphService;
 import software.coley.recaf.services.callgraph.MethodRef;
 import software.coley.recaf.services.callgraph.MethodVertex;
+import software.coley.recaf.services.callgraph.UnresolvedCall;
 import software.coley.recaf.services.workspace.WorkspaceManager;
 import software.coley.recaf.workspace.model.Workspace;
 import software.coley.recaf.workspace.model.resource.WorkspaceFileResource;
@@ -323,7 +324,24 @@ public final class CallGraphTool implements McpTool {
                         primary,
                         request.selection().resourcePath()
                 );
-        return walkGraph(workspace, targetResource, root, request);
+        Map<MethodRef, List<MethodRef>> unresolvedByCaller = indexUnresolvedCalls(graph);
+        return walkGraph(workspace, targetResource, root, request, unresolvedByCaller);
+    }
+
+    private static Map<MethodRef, List<MethodRef>> indexUnresolvedCalls(CallGraph graph) {
+        List<UnresolvedCall> unresolved = graph.getUnresolvedCalls();
+        if (unresolved == null || unresolved.isEmpty()) {
+            return Map.of();
+        }
+        Map<MethodRef, List<MethodRef>> byCaller = new HashMap<>();
+        for (UnresolvedCall call : unresolved) {
+            if (call == null || call.callingMethod() == null || call.callSite() == null) {
+                continue;
+            }
+            byCaller.computeIfAbsent(call.callingMethod(), ignored -> new ArrayList<>())
+                    .add(call.callSite().methodRef());
+        }
+        return byCaller;
     }
 
     private static GraphData buildAndroidGraph(WorkspaceResource targetResource,
@@ -936,19 +954,27 @@ public final class CallGraphTool implements McpTool {
     }
 
     static GraphData walkGraph(MethodVertex root, GraphRequest request) {
-        return walkGraph(null, null, root, request);
+        return walkGraph(null, null, root, request, Map.of());
     }
 
     static GraphData walkGraph(Workspace workspace,
                                WorkspaceResource targetResource,
                                MethodVertex root,
                                GraphRequest request) {
+        return walkGraph(workspace, targetResource, root, request, Map.of());
+    }
+
+    static GraphData walkGraph(Workspace workspace,
+                               WorkspaceResource targetResource,
+                               MethodVertex root,
+                               GraphRequest request,
+                               Map<MethodRef, List<MethodRef>> unresolvedByCaller) {
         if (request.direction() == Direction.BOTH) {
             JvmWalkOutcome down = walkJvmDirection(
-                    workspace, targetResource, root, request, Direction.CALLS
+                    workspace, targetResource, root, request, Direction.CALLS, unresolvedByCaller
             );
             JvmWalkOutcome up = walkJvmDirection(
-                    workspace, targetResource, root, request, Direction.CALLERS
+                    workspace, targetResource, root, request, Direction.CALLERS, unresolvedByCaller
             );
             Map<EdgeKey, GraphEdge> mergedEdges = new LinkedHashMap<>(down.edges());
             for (Map.Entry<EdgeKey, GraphEdge> entry : up.edges().entrySet()) {
@@ -973,7 +999,7 @@ public final class CallGraphTool implements McpTool {
             );
         }
         JvmWalkOutcome single = walkJvmDirection(
-                workspace, targetResource, root, request, request.direction()
+                workspace, targetResource, root, request, request.direction(), unresolvedByCaller
         );
         return new GraphData(
                 List.copyOf(single.edges().values()),
@@ -987,7 +1013,8 @@ public final class CallGraphTool implements McpTool {
                                                    WorkspaceResource targetResource,
                                                    MethodVertex root,
                                                    GraphRequest request,
-                                                   Direction direction) {
+                                                   Direction direction,
+                                                   Map<MethodRef, List<MethodRef>> unresolvedByCaller) {
         Queue<VertexDepth> pending = new ArrayDeque<>();
         Map<MethodRef, Integer> visited = new HashMap<>();
         Map<EdgeKey, GraphEdge> edges = new LinkedHashMap<>();
@@ -1025,12 +1052,13 @@ public final class CallGraphTool implements McpTool {
                     }
                 }
                 if (!truncated) {
-                    truncated = addUnresolvedJvmBytecodeCalls(
+                    truncated = addUnresolvedJvmCalls(
                             workspace,
                             targetResource,
                             current.vertex(),
                             current.depth() + 1,
                             request,
+                            unresolvedByCaller,
                             edges,
                             externalVerticesStopped
                     );
@@ -1154,11 +1182,59 @@ public final class CallGraphTool implements McpTool {
         return false;
     }
 
+    private static boolean addUnresolvedJvmCalls(Workspace workspace,
+                                                 WorkspaceResource targetResource,
+                                                 MethodVertex callerVertex,
+                                                 int depth,
+                                                 GraphRequest request,
+                                                 Map<MethodRef, List<MethodRef>> unresolvedByCaller,
+                                                 Map<EdgeKey, GraphEdge> edges,
+                                                 Set<MethodRef> externalVerticesStopped) {
+        Set<MethodRef> alreadyEmitted = new HashSet<>();
+        for (MethodVertex known : callerVertex.getCalls()) {
+            alreadyEmitted.add(known.getMethod());
+        }
+        MethodIdentity callerIdentity = identity(workspace, targetResource, callerVertex);
+        List<MethodRef> nativeUnresolved = unresolvedByCaller == null
+                ? List.of()
+                : unresolvedByCaller.getOrDefault(callerVertex.getMethod(), List.of());
+        for (MethodRef target : nativeUnresolved) {
+            if (emitUnresolvedJvmTarget(
+                    workspace,
+                    callerVertex.getMethod(),
+                    callerIdentity,
+                    target.owner(),
+                    target.name(),
+                    target.desc(),
+                    depth,
+                    request,
+                    alreadyEmitted,
+                    edges,
+                    externalVerticesStopped
+            )) {
+                return true;
+            }
+        }
+        return addUnresolvedJvmBytecodeCalls(
+                workspace,
+                targetResource,
+                callerVertex,
+                callerIdentity,
+                depth,
+                request,
+                alreadyEmitted,
+                edges,
+                externalVerticesStopped
+        );
+    }
+
     private static boolean addUnresolvedJvmBytecodeCalls(Workspace workspace,
                                                          WorkspaceResource targetResource,
                                                          MethodVertex callerVertex,
+                                                         MethodIdentity callerIdentity,
                                                          int depth,
                                                          GraphRequest request,
+                                                         Set<MethodRef> alreadyEmitted,
                                                          Map<EdgeKey, GraphEdge> edges,
                                                          Set<MethodRef> externalVerticesStopped) {
         JvmClassInfo ownerClass = findJvmClassForCalls(
@@ -1169,11 +1245,6 @@ public final class CallGraphTool implements McpTool {
         if (ownerClass == null) {
             return false;
         }
-        Set<MethodRef> alreadyEmitted = new HashSet<>();
-        for (MethodVertex known : callerVertex.getCalls()) {
-            alreadyEmitted.add(known.getMethod());
-        }
-        MethodIdentity callerIdentity = identity(workspace, targetResource, callerVertex);
         org.objectweb.asm.tree.ClassNode classNode = new org.objectweb.asm.tree.ClassNode();
         try {
             new org.objectweb.asm.ClassReader(ownerClass.getBytecode()).accept(
