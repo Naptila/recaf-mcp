@@ -32,6 +32,7 @@ import me.naptila.recafmcp.mcp.tools.RunRecafScriptTool;
 import me.naptila.recafmcp.mcp.tools.SearchCodeTool;
 import me.naptila.recafmcp.mcp.tools.SearchInstructionsTool;
 import me.naptila.recafmcp.mcp.tools.SearchMembersTool;
+import me.naptila.recafmcp.mcp.tools.SearchNumbersTool;
 import me.naptila.recafmcp.mcp.tools.SearchStringsTool;
 import me.naptila.recafmcp.mcp.tools.SearchStructureTool;
 import me.naptila.recafmcp.mcp.tools.TransformWorkspaceTool;
@@ -53,6 +54,7 @@ import software.coley.recaf.services.mapping.MappingListeners;
 import software.coley.recaf.services.mapping.aggregate.AggregateMappingManager;
 import software.coley.recaf.services.mapping.format.MappingFormatManager;
 import software.coley.recaf.services.search.SearchService;
+import software.coley.recaf.services.search.match.NumberPredicateProvider;
 import software.coley.recaf.services.search.match.StringPredicateProvider;
 import software.coley.recaf.services.script.ScriptEngine;
 import software.coley.recaf.services.transform.TransformationApplierService;
@@ -100,6 +102,7 @@ public class RecafMCPPlugin implements Plugin {
     private final MappingFormatManager mappingFormatManager;
     private final SearchService searchService;
     private final StringPredicateProvider stringPredicateProvider;
+    private final NumberPredicateProvider numberPredicateProvider;
     private final TransformationApplierService transformationApplierService;
     private final ScriptEngine scriptEngine;
     private final ResourceImporterConfig resourceImporterConfig;
@@ -124,6 +127,7 @@ public class RecafMCPPlugin implements Plugin {
                           MappingFormatManager mappingFormatManager,
                           SearchService searchService,
                           StringPredicateProvider stringPredicateProvider,
+                          NumberPredicateProvider numberPredicateProvider,
                           TransformationApplierService transformationApplierService,
                           ScriptEngine scriptEngine,
                           ResourceImporterConfig resourceImporterConfig,
@@ -142,6 +146,7 @@ public class RecafMCPPlugin implements Plugin {
         this.mappingFormatManager = mappingFormatManager;
         this.searchService = searchService;
         this.stringPredicateProvider = stringPredicateProvider;
+        this.numberPredicateProvider = numberPredicateProvider;
         this.transformationApplierService = transformationApplierService;
         this.scriptEngine = scriptEngine;
         this.resourceImporterConfig = resourceImporterConfig;
@@ -201,6 +206,11 @@ public class RecafMCPPlugin implements Plugin {
                             workspaceManager,
                             searchService,
                             stringPredicateProvider
+                    ),
+                    new SearchNumbersTool(
+                            workspaceManager,
+                            searchService,
+                            numberPredicateProvider
                     ),
                     new SearchInstructionsTool(
                             workspaceManager,
