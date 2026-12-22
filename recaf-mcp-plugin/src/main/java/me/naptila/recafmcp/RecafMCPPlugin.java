@@ -26,6 +26,7 @@ import me.naptila.recafmcp.mcp.tools.GetMethodAssemblyTool;
 import me.naptila.recafmcp.mcp.tools.GetRecafScriptHelpTool;
 import me.naptila.recafmcp.mcp.tools.ListClassesTool;
 import me.naptila.recafmcp.mcp.tools.ListFilesTool;
+import me.naptila.recafmcp.mcp.tools.ManageCommentsTool;
 import me.naptila.recafmcp.mcp.tools.ManageSupportingResourcesTool;
 import me.naptila.recafmcp.mcp.tools.PatchClassTool;
 import me.naptila.recafmcp.mcp.tools.PatchInstructionsTool;
@@ -41,6 +42,7 @@ import me.naptila.recafmcp.mcp.tools.SearchStringsTool;
 import me.naptila.recafmcp.mcp.tools.SearchStructureTool;
 import me.naptila.recafmcp.mcp.tools.TransformWorkspaceTool;
 import me.naptila.recafmcp.mcp.tools.WorkspaceInfoTool;
+import me.naptila.recafmcp.mcp.tools.WorkspacePatchTool;
 import me.naptila.recafmcp.mcp.tools.WriteFileTool;
 import org.slf4j.Logger;
 import software.coley.recaf.analytics.logging.Logging;
@@ -54,6 +56,7 @@ import software.coley.recaf.services.analysis.entry.EntryAnalysisService;
 import software.coley.recaf.services.analysis.metadata.FileMetadataAnalysisService;
 import software.coley.recaf.services.assembler.AssemblerPipelineManager;
 import software.coley.recaf.services.callgraph.CallGraphService;
+import software.coley.recaf.services.comment.CommentManager;
 import software.coley.recaf.services.compile.JavacCompiler;
 import software.coley.recaf.services.decompile.DecompilerManager;
 import software.coley.recaf.services.inheritance.InheritanceGraphService;
@@ -72,6 +75,8 @@ import software.coley.recaf.services.workspace.WorkspaceManager;
 import software.coley.recaf.services.workspace.io.ResourceImporterConfig;
 import software.coley.recaf.services.workspace.io.ResourceImporter;
 import software.coley.recaf.services.workspace.io.InfoImporter;
+import software.coley.recaf.services.workspace.patch.PatchApplier;
+import software.coley.recaf.services.workspace.patch.PatchProvider;
 import software.coley.recaf.workspace.model.BasicWorkspace;
 import software.coley.recaf.workspace.model.Workspace;
 import software.coley.recaf.workspace.model.resource.WorkspaceFileResource;
@@ -122,6 +127,9 @@ public class RecafMCPPlugin implements Plugin {
     private final AndroidAnalysisService androidAnalysisService;
     private final FileMetadataAnalysisService fileMetadataAnalysisService;
     private final SimilaritySearchService similaritySearchService;
+    private final CommentManager commentManager;
+    private final PatchProvider patchProvider;
+    private final PatchApplier patchApplier;
     private ExecutorService inputLoader;
     private McpHttpServer server;
     private WorkerOperationCoordinator operationCoordinator;
@@ -151,7 +159,10 @@ public class RecafMCPPlugin implements Plugin {
                           AntiReversalAnalysisService antiReversalAnalysisService,
                           AndroidAnalysisService androidAnalysisService,
                           FileMetadataAnalysisService fileMetadataAnalysisService,
-                          SimilaritySearchService similaritySearchService) {
+                          SimilaritySearchService similaritySearchService,
+                          CommentManager commentManager,
+                          PatchProvider patchProvider,
+                          PatchApplier patchApplier) {
         this.workspaceManager = workspaceManager;
         this.launchArguments = launchArguments;
         this.decompilerManager = decompilerManager;
@@ -176,6 +187,9 @@ public class RecafMCPPlugin implements Plugin {
         this.androidAnalysisService = androidAnalysisService;
         this.fileMetadataAnalysisService = fileMetadataAnalysisService;
         this.similaritySearchService = similaritySearchService;
+        this.commentManager = commentManager;
+        this.patchProvider = patchProvider;
+        this.patchApplier = patchApplier;
     }
 
     @Override
@@ -232,6 +246,8 @@ public class RecafMCPPlugin implements Plugin {
                             resourceImporter,
                             infoImporter
                     ),
+                    new ManageCommentsTool(workspaceManager, commentManager),
+                    new WorkspacePatchTool(workspaceManager, patchProvider, patchApplier),
                     new ListClassesTool(workspaceManager),
                     new ListFilesTool(workspaceManager),
                     new ReadFileTool(workspaceManager),

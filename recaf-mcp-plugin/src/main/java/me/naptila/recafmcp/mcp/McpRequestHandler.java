@@ -171,12 +171,13 @@ public final class McpRequestHandler {
             case "workspace_info", "list_classes", "list_files", "get_class_bytecode",
                     "get_recaf_script_help" -> 15;
             case "decompile_class", "search_strings", "search_numbers", "search_instructions",
-                    "search_members", "search_structure", "class_hierarchy", "rename_symbol",
-                    "get_method_assembly", "read_file", "write_file", "export_mappings" -> 60;
+                    "search_members", "search_structure", "class_hierarchy", "manage_comments",
+                    "rename_symbol", "get_method_assembly", "read_file", "write_file",
+                    "export_mappings" -> 60;
             case "search_code", "search_similar", "call_graph", "patch_instructions",
                     "analyze_workspace", "manage_supporting_resources" -> 120;
             case "transform_workspace", "patch_class", "run_recaf_script",
-                    "apply_mappings" -> 300;
+                    "apply_mappings", "workspace_patch" -> 300;
             case "export_sources" -> 1800;
             default -> DEFAULT_TOOL_TIMEOUT_SECONDS;
         };
