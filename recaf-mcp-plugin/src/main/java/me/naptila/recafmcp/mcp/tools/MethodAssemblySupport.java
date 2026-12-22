@@ -293,16 +293,12 @@ final class MethodAssemblySupport {
         @Override
         public OperationResult<String> disassemble(Workspace workspace, Target target) {
             JvmAssemblerPipeline pipeline = pipelineManager.newJvmAssemblerPipeline(workspace);
-            try {
-                Outcome<String> result = pipeline.disassemble(target.path());
-                List<Diagnostic> diagnostics = diagnostics("disassemble", result);
-                return new OperationResult<>(
-                        result.isSuccess() ? result.value() : null,
-                        diagnostics
-                );
-            } finally {
-                pipeline.close();
-            }
+            Outcome<String> result = pipeline.disassemble(target.path());
+            List<Diagnostic> diagnostics = diagnostics("disassemble", result);
+            return new OperationResult<>(
+                    result.isSuccess() ? result.value() : null,
+                    diagnostics
+            );
         }
 
         @Override
@@ -310,35 +306,31 @@ final class MethodAssemblySupport {
                                                       Target target,
                                                       String assembly) {
             JvmAssemblerPipeline pipeline = pipelineManager.newJvmAssemblerPipeline(workspace);
-            try {
-                List<Diagnostic> diagnostics = new ArrayList<>();
-                Outcome<List<Token>> tokenized = pipeline.tokenize(assembly, "<mcp>");
-                diagnostics.addAll(diagnostics("tokenize", tokenized));
-                if (!tokenized.isSuccess()) {
-                    return new OperationResult<>(null, diagnostics);
-                }
-
-                List<Token> normalizedTokens = JasmEscapeSupport.normalizeIdentifierTokens(
-                        tokenized.requireValue()
-                );
-                Outcome<List<ASTElement>> parsed = pipeline.fullParse(normalizedTokens);
-                diagnostics.addAll(diagnostics("parse", parsed));
-                if (!parsed.isSuccess()) {
-                    return new OperationResult<>(null, diagnostics);
-                }
-
-                Outcome<JvmClassInfo> assembled = pipeline.assembleAndWrap(
-                        parsed.requireValue(),
-                        target.path()
-                );
-                diagnostics.addAll(diagnostics("assemble", assembled));
-                return new OperationResult<>(
-                        assembled.isSuccess() ? assembled.value() : null,
-                        diagnostics
-                );
-            } finally {
-                pipeline.close();
+            List<Diagnostic> diagnostics = new ArrayList<>();
+            Outcome<List<Token>> tokenized = pipeline.tokenize(assembly, "<mcp>");
+            diagnostics.addAll(diagnostics("tokenize", tokenized));
+            if (!tokenized.isSuccess()) {
+                return new OperationResult<>(null, diagnostics);
             }
+
+            List<Token> normalizedTokens = JasmEscapeSupport.normalizeIdentifierTokens(
+                    tokenized.requireValue()
+            );
+            Outcome<List<ASTElement>> parsed = pipeline.fullParse(normalizedTokens);
+            diagnostics.addAll(diagnostics("parse", parsed));
+            if (!parsed.isSuccess()) {
+                return new OperationResult<>(null, diagnostics);
+            }
+
+            Outcome<JvmClassInfo> assembled = pipeline.assembleAndWrap(
+                    parsed.requireValue(),
+                    target.path()
+            );
+            diagnostics.addAll(diagnostics("assemble", assembled));
+            return new OperationResult<>(
+                    assembled.isSuccess() ? assembled.value() : null,
+                    diagnostics
+            );
         }
 
         static List<Diagnostic> diagnostics(String stage, Outcome<?> result) {

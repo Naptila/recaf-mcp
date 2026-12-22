@@ -81,6 +81,22 @@ public record RecafRuntimeInfo(String version, String commit, List<String> error
             Class.forName("software.coley.recaf.workspace.model.bundle.AndroidClassBundle", false, loader)
                     .getMethod("getDexMetadata");
         });
+        check(errors, "Recaf feedback and SearchFeedback API", () -> {
+            Class<?> base = Class.forName(
+                    "software.coley.recaf.util.feedback.DefaultCancellableFeedback", false, loader);
+            Class<?> searchFeedback = Class.forName(
+                    "software.coley.recaf.services.search.SearchFeedback", false, loader);
+            if (searchFeedback.isInterface() || !base.isAssignableFrom(searchFeedback)) {
+                throw new IllegalStateException("SearchFeedback must extend DefaultCancellableFeedback");
+            }
+            Class<?> classInfo = Class.forName("software.coley.recaf.info.ClassInfo", false, loader);
+            Class<?> fileInfo = Class.forName("software.coley.recaf.info.FileInfo", false, loader);
+            Class<?> result = Class.forName("software.coley.recaf.services.search.result.Result", false, loader);
+            requireReturn(searchFeedback.getMethod("hasRequestedCancellation"), boolean.class);
+            requireReturn(searchFeedback.getMethod("doVisitClass", classInfo), boolean.class);
+            requireReturn(searchFeedback.getMethod("doVisitFile", fileInfo), boolean.class);
+            requireReturn(searchFeedback.getMethod("doAcceptResult", result), boolean.class);
+        });
         check(errors, "Recaf structural query API", () -> {
             Class<?> query = Class.forName("software.coley.recaf.services.search.query.structure.ClassQuery", false, loader);
             Class<?> builder = Class.forName("software.coley.recaf.services.search.query.structure.ClassQueryBuilder", false, loader);

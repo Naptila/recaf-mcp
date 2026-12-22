@@ -14,7 +14,7 @@ ext {
     // For Recaf versions:
     //  - Releases: https://mvnrepository.com/artifact/software.coley/recaf-core
     //  - Snapshots: https://jitpack.io/#Col-E/Recaf  (see commits tab)
-    recafVersion = '42368be5126f737ffa99229d707ae013aacc490f'
+    recafVersion = 'abf3da39b3cf9d86e1ac44b687fe144411bfc239'
     recafSnapshots = true
 
     // This should point to the full name of the class that 'implements Plugin'
@@ -89,7 +89,7 @@ dependencies {
 
 // We include the JavaFX plugin to allow you to quickly run Recaf from this project.
 javafx {
-    version = '22.0.1'
+    version = '23.0.2'
     modules = [ 'javafx.base', 'javafx.graphics', 'javafx.controls', 'javafx.media' ]
 }
 

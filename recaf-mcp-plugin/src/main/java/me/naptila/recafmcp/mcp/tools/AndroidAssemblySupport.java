@@ -83,48 +83,44 @@ final class AndroidAssemblySupport {
         var parameterAnnotations = beforeMethod.getParameterAnnotations();
         var diagnostics = new ArrayList<MethodAssemblySupport.Diagnostic>();
         var pipeline = manager.newAndroidAssemblerPipeline(workspace);
-        try {
-            var tokens = pipeline.tokenize(assembly, "<mcp>");
-            diagnostics.addAll(MethodAssemblySupport.RecafMethodAssembler.diagnostics("tokenize", tokens));
-            if (!tokens.isSuccess()) {
-                return new MethodAssemblySupport.OperationResult<>(null, diagnostics);
-            }
-            var parsed = pipeline.fullParse(
-                    JasmEscapeSupport.normalizeIdentifierTokens(tokens.requireValue())
-            );
-            diagnostics.addAll(MethodAssemblySupport.RecafMethodAssembler.diagnostics("parse", parsed));
-            if (!parsed.isSuccess()) {
-                return new MethodAssemblySupport.OperationResult<>(null, diagnostics);
-            }
-            ASTMethod submitted = methodAst(parsed.requireValue());
-            if (submitted.getCode() == null) throw new IOException("Android patch must contain a method body");
-            if (!submitted.getParameters().isEmpty()
-                    || submitted.getCode().getInstructions().stream().anyMatch(instruction -> instruction.content().equals("line"))) {
-                throw new IOException("Android instruction patches preserve existing debug metadata; omit debug directives and parameter-name declarations");
-            }
-            var assembled = AndroidDexWriter.withCompatibility(
-                    () -> pipeline.assembleAndWrap(parsed.requireValue(), path));
-            diagnostics.addAll(MethodAssemblySupport.RecafMethodAssembler.diagnostics("assemble", assembled));
-            if (assembled.isSuccess()) {
-                var after = assembled.value().getBackingDefinition().getMethod(name, descriptor);
-                var originalTokens = pipeline.tokenize(
-                        disassemble(entry.classInfo().asAndroidClass(), name, descriptor),
-                        "<original>"
-                ).requireValue();
-                var originalParsed = pipeline.fullParse(
-                        JasmEscapeSupport.normalizeIdentifierTokens(originalTokens)
-                );
-                restoreDebug(beforeCode, after.getCode(),
-                        labelNames(methodAst(originalParsed.requireValue())), labelNames(submitted));
-                after.setParameterNames(parameterNames);
-                after.setParameterAccessFlags(parameterAccess);
-                after.setParameterAnnotations(parameterAnnotations);
-            }
-            return new MethodAssemblySupport.OperationResult<>(
-                    assembled.isSuccess() ? assembled.value() : null, diagnostics);
-        } finally {
-            pipeline.close();
+        var tokens = pipeline.tokenize(assembly, "<mcp>");
+        diagnostics.addAll(MethodAssemblySupport.RecafMethodAssembler.diagnostics("tokenize", tokens));
+        if (!tokens.isSuccess()) {
+            return new MethodAssemblySupport.OperationResult<>(null, diagnostics);
         }
+        var parsed = pipeline.fullParse(
+                JasmEscapeSupport.normalizeIdentifierTokens(tokens.requireValue())
+        );
+        diagnostics.addAll(MethodAssemblySupport.RecafMethodAssembler.diagnostics("parse", parsed));
+        if (!parsed.isSuccess()) {
+            return new MethodAssemblySupport.OperationResult<>(null, diagnostics);
+        }
+        ASTMethod submitted = methodAst(parsed.requireValue());
+        if (submitted.getCode() == null) throw new IOException("Android patch must contain a method body");
+        if (!submitted.getParameters().isEmpty()
+                || submitted.getCode().getInstructions().stream().anyMatch(instruction -> instruction.content().equals("line"))) {
+            throw new IOException("Android instruction patches preserve existing debug metadata; omit debug directives and parameter-name declarations");
+        }
+        var assembled = AndroidDexWriter.withCompatibility(
+                () -> pipeline.assembleAndWrap(parsed.requireValue(), path));
+        diagnostics.addAll(MethodAssemblySupport.RecafMethodAssembler.diagnostics("assemble", assembled));
+        if (assembled.isSuccess()) {
+            var after = assembled.value().getBackingDefinition().getMethod(name, descriptor);
+            var originalTokens = pipeline.tokenize(
+                    disassemble(entry.classInfo().asAndroidClass(), name, descriptor),
+                    "<original>"
+            ).requireValue();
+            var originalParsed = pipeline.fullParse(
+                    JasmEscapeSupport.normalizeIdentifierTokens(originalTokens)
+            );
+            restoreDebug(beforeCode, after.getCode(),
+                    labelNames(methodAst(originalParsed.requireValue())), labelNames(submitted));
+            after.setParameterNames(parameterNames);
+            after.setParameterAccessFlags(parameterAccess);
+            after.setParameterAnnotations(parameterAnnotations);
+        }
+        return new MethodAssemblySupport.OperationResult<>(
+                assembled.isSuccess() ? assembled.value() : null, diagnostics);
     }
 
     private static ASTMethod methodAst(List<ASTElement> elements) throws IOException {
