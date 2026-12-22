@@ -14,6 +14,7 @@ import me.naptila.recafmcp.mcp.internal.HealthHandler;
 import me.naptila.recafmcp.mcp.internal.RecafHeadlessServicesProbe;
 import me.naptila.recafmcp.mcp.internal.RecafSaveWorkspaceHandler;
 import me.naptila.recafmcp.mcp.internal.ShutdownHandler;
+import me.naptila.recafmcp.mcp.tools.AnalyzeWorkspaceTool;
 import me.naptila.recafmcp.mcp.tools.ApplyMappingsTool;
 import me.naptila.recafmcp.mcp.tools.CallGraphTool;
 import me.naptila.recafmcp.mcp.tools.DecompileClassTool;
@@ -44,6 +45,10 @@ import software.coley.recaf.info.properties.builtin.InputFilePathProperty;
 import software.coley.recaf.launch.LaunchArguments;
 import software.coley.recaf.plugin.Plugin;
 import software.coley.recaf.plugin.PluginInformation;
+import software.coley.recaf.services.analysis.android.AndroidAnalysisService;
+import software.coley.recaf.services.analysis.antitamper.AntiReversalAnalysisService;
+import software.coley.recaf.services.analysis.entry.EntryAnalysisService;
+import software.coley.recaf.services.analysis.metadata.FileMetadataAnalysisService;
 import software.coley.recaf.services.assembler.AssemblerPipelineManager;
 import software.coley.recaf.services.callgraph.CallGraphService;
 import software.coley.recaf.services.compile.JavacCompiler;
@@ -108,6 +113,10 @@ public class RecafMCPPlugin implements Plugin {
     private final ResourceImporterConfig resourceImporterConfig;
     private final ResourceImporter resourceImporter;
     private final InfoImporter infoImporter;
+    private final EntryAnalysisService entryAnalysisService;
+    private final AntiReversalAnalysisService antiReversalAnalysisService;
+    private final AndroidAnalysisService androidAnalysisService;
+    private final FileMetadataAnalysisService fileMetadataAnalysisService;
     private ExecutorService inputLoader;
     private McpHttpServer server;
     private WorkerOperationCoordinator operationCoordinator;
@@ -132,7 +141,11 @@ public class RecafMCPPlugin implements Plugin {
                           ScriptEngine scriptEngine,
                           ResourceImporterConfig resourceImporterConfig,
                           ResourceImporter resourceImporter,
-                          InfoImporter infoImporter) {
+                          InfoImporter infoImporter,
+                          EntryAnalysisService entryAnalysisService,
+                          AntiReversalAnalysisService antiReversalAnalysisService,
+                          AndroidAnalysisService androidAnalysisService,
+                          FileMetadataAnalysisService fileMetadataAnalysisService) {
         this.workspaceManager = workspaceManager;
         this.launchArguments = launchArguments;
         this.decompilerManager = decompilerManager;
@@ -152,6 +165,10 @@ public class RecafMCPPlugin implements Plugin {
         this.resourceImporterConfig = resourceImporterConfig;
         this.resourceImporter = resourceImporter;
         this.infoImporter = infoImporter;
+        this.entryAnalysisService = entryAnalysisService;
+        this.antiReversalAnalysisService = antiReversalAnalysisService;
+        this.androidAnalysisService = androidAnalysisService;
+        this.fileMetadataAnalysisService = fileMetadataAnalysisService;
     }
 
     @Override
@@ -196,6 +213,13 @@ public class RecafMCPPlugin implements Plugin {
         try {
             McpToolRegistry toolRegistry = new McpToolRegistry(health.getRecafRuntime().compatible() ? List.of(
                     new WorkspaceInfoTool(workspaceManager),
+                    new AnalyzeWorkspaceTool(
+                            workspaceManager,
+                            entryAnalysisService,
+                            antiReversalAnalysisService,
+                            androidAnalysisService,
+                            fileMetadataAnalysisService
+                    ),
                     new ListClassesTool(workspaceManager),
                     new ListFilesTool(workspaceManager),
                     new ReadFileTool(workspaceManager),
