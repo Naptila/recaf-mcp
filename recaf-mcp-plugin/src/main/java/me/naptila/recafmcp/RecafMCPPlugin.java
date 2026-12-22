@@ -26,6 +26,7 @@ import me.naptila.recafmcp.mcp.tools.GetMethodAssemblyTool;
 import me.naptila.recafmcp.mcp.tools.GetRecafScriptHelpTool;
 import me.naptila.recafmcp.mcp.tools.ListClassesTool;
 import me.naptila.recafmcp.mcp.tools.ListFilesTool;
+import me.naptila.recafmcp.mcp.tools.ManageSupportingResourcesTool;
 import me.naptila.recafmcp.mcp.tools.PatchClassTool;
 import me.naptila.recafmcp.mcp.tools.PatchInstructionsTool;
 import me.naptila.recafmcp.mcp.tools.ReadFileTool;
@@ -225,6 +226,11 @@ public class RecafMCPPlugin implements Plugin {
                             antiReversalAnalysisService,
                             androidAnalysisService,
                             fileMetadataAnalysisService
+                    ),
+                    new ManageSupportingResourcesTool(
+                            workspaceManager,
+                            resourceImporter,
+                            infoImporter
                     ),
                     new ListClassesTool(workspaceManager),
                     new ListFilesTool(workspaceManager),

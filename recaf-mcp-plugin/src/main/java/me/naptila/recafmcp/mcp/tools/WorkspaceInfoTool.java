@@ -108,6 +108,11 @@ public final class WorkspaceInfoTool implements McpTool {
                 "supporting_resource_count",
                 workspace.getSupportingResources().size()
         );
+        JsonArray supporting = new JsonArray();
+        for (WorkspaceResource resource : workspace.getSupportingResources()) {
+            supporting.add(ManageSupportingResourcesTool.summarizeResource(resource));
+        }
+        structuredContent.add("supporting_resources", supporting);
         structuredContent.addProperty(
                 "internal_supporting_resource_count",
                 workspace.getInternalSupportingResources().size()
