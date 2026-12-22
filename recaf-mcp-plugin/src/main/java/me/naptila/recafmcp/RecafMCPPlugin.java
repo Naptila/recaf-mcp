@@ -35,6 +35,7 @@ import me.naptila.recafmcp.mcp.tools.SearchCodeTool;
 import me.naptila.recafmcp.mcp.tools.SearchInstructionsTool;
 import me.naptila.recafmcp.mcp.tools.SearchMembersTool;
 import me.naptila.recafmcp.mcp.tools.SearchNumbersTool;
+import me.naptila.recafmcp.mcp.tools.SearchSimilarTool;
 import me.naptila.recafmcp.mcp.tools.SearchStringsTool;
 import me.naptila.recafmcp.mcp.tools.SearchStructureTool;
 import me.naptila.recafmcp.mcp.tools.TransformWorkspaceTool;
@@ -60,6 +61,7 @@ import software.coley.recaf.services.mapping.MappingListeners;
 import software.coley.recaf.services.mapping.aggregate.AggregateMappingManager;
 import software.coley.recaf.services.mapping.format.MappingFormatManager;
 import software.coley.recaf.services.search.SearchService;
+import software.coley.recaf.services.search.SimilaritySearchService;
 import software.coley.recaf.services.search.match.NumberPredicateProvider;
 import software.coley.recaf.services.search.match.StringPredicateProvider;
 import software.coley.recaf.services.script.ScriptEngine;
@@ -118,6 +120,7 @@ public class RecafMCPPlugin implements Plugin {
     private final AntiReversalAnalysisService antiReversalAnalysisService;
     private final AndroidAnalysisService androidAnalysisService;
     private final FileMetadataAnalysisService fileMetadataAnalysisService;
+    private final SimilaritySearchService similaritySearchService;
     private ExecutorService inputLoader;
     private McpHttpServer server;
     private WorkerOperationCoordinator operationCoordinator;
@@ -146,7 +149,8 @@ public class RecafMCPPlugin implements Plugin {
                           EntryAnalysisService entryAnalysisService,
                           AntiReversalAnalysisService antiReversalAnalysisService,
                           AndroidAnalysisService androidAnalysisService,
-                          FileMetadataAnalysisService fileMetadataAnalysisService) {
+                          FileMetadataAnalysisService fileMetadataAnalysisService,
+                          SimilaritySearchService similaritySearchService) {
         this.workspaceManager = workspaceManager;
         this.launchArguments = launchArguments;
         this.decompilerManager = decompilerManager;
@@ -170,6 +174,7 @@ public class RecafMCPPlugin implements Plugin {
         this.antiReversalAnalysisService = antiReversalAnalysisService;
         this.androidAnalysisService = androidAnalysisService;
         this.fileMetadataAnalysisService = fileMetadataAnalysisService;
+        this.similaritySearchService = similaritySearchService;
     }
 
     @Override
@@ -249,6 +254,7 @@ public class RecafMCPPlugin implements Plugin {
                     ),
                     new SearchCodeTool(workspaceManager, decompilerManager),
                     new SearchStructureTool(workspaceManager),
+                    new SearchSimilarTool(workspaceManager, similaritySearchService),
                     new RenameSymbolTool(
                             workspaceManager,
                             mappingApplierService,

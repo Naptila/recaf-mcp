@@ -106,6 +106,13 @@ public record RecafRuntimeInfo(String version, String commit, List<String> error
                     "software.coley.recaf.services.callgraph.CallGraph", false, loader);
             requireReturn(callGraph.getMethod("getUnresolvedCalls"), List.class);
         });
+        check(errors, "Recaf analysis and similarity search API", () -> {
+            Class.forName("software.coley.recaf.services.analysis.entry.EntryAnalysisService", false, loader);
+            Class.forName("software.coley.recaf.services.analysis.antitamper.AntiReversalAnalysisService", false, loader);
+            Class.forName("software.coley.recaf.services.analysis.android.AndroidAnalysisService", false, loader);
+            Class.forName("software.coley.recaf.services.analysis.metadata.FileMetadataAnalysisService", false, loader);
+            Class.forName("software.coley.recaf.services.search.SimilaritySearchService", false, loader);
+        });
         check(errors, "Recaf structural query API", () -> {
             Class<?> query = Class.forName("software.coley.recaf.services.search.query.structure.ClassQuery", false, loader);
             Class<?> builder = Class.forName("software.coley.recaf.services.search.query.structure.ClassQueryBuilder", false, loader);

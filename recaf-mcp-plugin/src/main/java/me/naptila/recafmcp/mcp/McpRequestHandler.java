@@ -173,7 +173,7 @@ public final class McpRequestHandler {
             case "decompile_class", "search_strings", "search_numbers", "search_instructions",
                     "search_members", "search_structure", "class_hierarchy", "rename_symbol",
                     "get_method_assembly", "read_file", "write_file", "export_mappings" -> 60;
-            case "search_code", "call_graph", "patch_instructions",
+            case "search_code", "search_similar", "call_graph", "patch_instructions",
                     "analyze_workspace" -> 120;
             case "transform_workspace", "patch_class", "run_recaf_script",
                     "apply_mappings" -> 300;
