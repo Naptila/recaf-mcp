@@ -68,7 +68,6 @@ def _did_mutate_workspace(name: str, result: types.CallToolResult) -> bool:
         "apply_mappings",
         "patch_instructions",
         "transform_workspace",
-        "workspace_patch",
         "write_file",
     }:
         return structured.get("applied") is True

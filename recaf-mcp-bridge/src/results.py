@@ -93,16 +93,6 @@ def _render_structured_content(tool_name: str, structured: dict[str, Any]) -> st
             f"{_FALLBACK_HEADING}\n{_compact_json(metadata)}\n\n"
             f"Recaf mappings ({mapping_format}):\n```text\n{content}\n```"
         )
-    if tool_name == "workspace_patch" and isinstance(
-        structured.get("content_text"),
-        str,
-    ):
-        metadata = dict(structured)
-        content = metadata.pop("content_text")
-        return (
-            f"{_FALLBACK_HEADING}\n{_compact_json(metadata)}\n\n"
-            f"Recaf workspace patch:\n```json\n{content}\n```"
-        )
     if tool_name == "get_recaf_script_help" and isinstance(
         structured.get("guide"),
         str,

@@ -177,7 +177,7 @@ public final class McpRequestHandler {
             case "search_code", "search_similar", "call_graph", "patch_instructions",
                     "analyze_workspace", "manage_supporting_resources" -> 120;
             case "transform_workspace", "patch_class", "run_recaf_script",
-                    "apply_mappings", "workspace_patch" -> 300;
+                    "apply_mappings" -> 300;
             case "export_sources" -> 1800;
             default -> DEFAULT_TOOL_TIMEOUT_SECONDS;
         };

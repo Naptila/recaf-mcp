@@ -42,7 +42,6 @@ import me.naptila.recafmcp.mcp.tools.SearchStringsTool;
 import me.naptila.recafmcp.mcp.tools.SearchStructureTool;
 import me.naptila.recafmcp.mcp.tools.TransformWorkspaceTool;
 import me.naptila.recafmcp.mcp.tools.WorkspaceInfoTool;
-import me.naptila.recafmcp.mcp.tools.WorkspacePatchTool;
 import me.naptila.recafmcp.mcp.tools.WriteFileTool;
 import org.slf4j.Logger;
 import software.coley.recaf.analytics.logging.Logging;
@@ -75,8 +74,6 @@ import software.coley.recaf.services.workspace.WorkspaceManager;
 import software.coley.recaf.services.workspace.io.ResourceImporterConfig;
 import software.coley.recaf.services.workspace.io.ResourceImporter;
 import software.coley.recaf.services.workspace.io.InfoImporter;
-import software.coley.recaf.services.workspace.patch.PatchApplier;
-import software.coley.recaf.services.workspace.patch.PatchProvider;
 import software.coley.recaf.workspace.model.BasicWorkspace;
 import software.coley.recaf.workspace.model.Workspace;
 import software.coley.recaf.workspace.model.resource.WorkspaceFileResource;
@@ -128,8 +125,6 @@ public class RecafMCPPlugin implements Plugin {
     private final FileMetadataAnalysisService fileMetadataAnalysisService;
     private final SimilaritySearchService similaritySearchService;
     private final CommentManager commentManager;
-    private final PatchProvider patchProvider;
-    private final PatchApplier patchApplier;
     private ExecutorService inputLoader;
     private McpHttpServer server;
     private WorkerOperationCoordinator operationCoordinator;
@@ -160,9 +155,7 @@ public class RecafMCPPlugin implements Plugin {
                           AndroidAnalysisService androidAnalysisService,
                           FileMetadataAnalysisService fileMetadataAnalysisService,
                           SimilaritySearchService similaritySearchService,
-                          CommentManager commentManager,
-                          PatchProvider patchProvider,
-                          PatchApplier patchApplier) {
+                          CommentManager commentManager) {
         this.workspaceManager = workspaceManager;
         this.launchArguments = launchArguments;
         this.decompilerManager = decompilerManager;
@@ -188,8 +181,6 @@ public class RecafMCPPlugin implements Plugin {
         this.fileMetadataAnalysisService = fileMetadataAnalysisService;
         this.similaritySearchService = similaritySearchService;
         this.commentManager = commentManager;
-        this.patchProvider = patchProvider;
-        this.patchApplier = patchApplier;
     }
 
     @Override
@@ -247,7 +238,6 @@ public class RecafMCPPlugin implements Plugin {
                             infoImporter
                     ),
                     new ManageCommentsTool(workspaceManager, commentManager),
-                    new WorkspacePatchTool(workspaceManager, patchProvider, patchApplier),
                     new ListClassesTool(workspaceManager),
                     new ListFilesTool(workspaceManager),
                     new ReadFileTool(workspaceManager),
