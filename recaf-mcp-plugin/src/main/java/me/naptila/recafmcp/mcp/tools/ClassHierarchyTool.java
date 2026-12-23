@@ -185,15 +185,16 @@ public final class ClassHierarchyTool implements McpTool {
             int end = Math.min(start + request.limit(), subtypes.size());
             JsonArray subArray = new JsonArray();
             subtypes.subList(start, end).forEach(node -> subArray.add(toJson(node)));
+            long next = (long) request.offset() + subArray.size();
+            boolean hasMore = !subArray.isEmpty() && next < subtypes.size();
             structured.addProperty("direct_subtypes_total", directSubtypesCount);
             structured.addProperty("subtypes_total", subtypes.size());
             structured.addProperty("subtypes_returned", subArray.size());
-            structured.addProperty("subtypes_truncated", subtypesTruncated);
+            structured.addProperty("subtypes_truncated", subtypesTruncated || hasMore);
             structured.add("subtypes", subArray);
             structured.addProperty("offset", request.offset());
             structured.addProperty("limit", request.limit());
-            long next = (long) request.offset() + subArray.size();
-            if (!subArray.isEmpty() && next < subtypes.size()) {
+            if (hasMore) {
                 structured.addProperty("next_offset", next);
             } else {
                 structured.add("next_offset", JsonNull.INSTANCE);

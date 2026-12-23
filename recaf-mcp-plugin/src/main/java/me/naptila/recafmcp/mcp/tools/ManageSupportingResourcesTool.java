@@ -8,6 +8,8 @@ import me.naptila.recafmcp.mcp.android.AndroidInputImporter;
 import me.naptila.recafmcp.mcp.util.ToolArguments;
 import me.naptila.recafmcp.mcp.util.ToolCancellation;
 import me.naptila.recafmcp.mcp.util.ToolErrors;
+import org.slf4j.Logger;
+import software.coley.recaf.analytics.logging.Logging;
 import software.coley.recaf.info.properties.builtin.InputFilePathProperty;
 import software.coley.recaf.services.workspace.WorkspaceManager;
 import software.coley.recaf.services.workspace.io.InfoImporter;
@@ -32,6 +34,7 @@ import java.util.function.Supplier;
  * for improved decompilation, inheritance resolution, call graphs, and compilation.
  */
 public final class ManageSupportingResourcesTool implements McpTool {
+    private static final Logger logger = Logging.get(ManageSupportingResourcesTool.class);
     private static final int MAX_SUPPORTING_RESOURCES = 16;
     private static final Set<String> ACTIONS = Set.of("list", "add", "remove");
     private static final Set<String> ARGUMENTS = Set.of("action", "path", "name");
@@ -237,7 +240,11 @@ public final class ManageSupportingResourcesTool implements McpTool {
         JsonObject removedSummary = summarizeResource(target);
         boolean removed = workspace.removeSupportingResource(target);
         if (removed) {
-            target.close();
+            try {
+                target.close();
+            } catch (RuntimeException ex) {
+                logger.warn("Failed to close detached supporting resource {}", resourceName(target), ex);
+            }
         }
 
         JsonObject structured = new JsonObject();

@@ -153,7 +153,7 @@ public final class AnalyzeWorkspaceTool implements McpTool {
     @Override
     public String description() {
         return "Run Recaf workspace triage: entry points, anti-reversal indicators, "
-                + "Android permissions, file hashes, JAR signing, and optional transformer impact.";
+                + "Android permissions, file hashes, JAR/APK v1 (META-INF) signing, and optional transformer impact.";
     }
 
     @Override
@@ -236,8 +236,8 @@ public final class AnalyzeWorkspaceTool implements McpTool {
                     JsonObject signing = analyzeJarSigning(workspace, target);
                     structured.add("jar_signing", signing);
                     summaryParts.add(signing.get("signed").getAsBoolean()
-                            ? "signed JAR"
-                            : "unsigned/non-JAR");
+                            ? "JAR/APK v1 signed"
+                            : "no JAR/APK v1 signature");
                 }
                 default -> throw new IllegalArgumentException("unsupported section: " + section);
             }
@@ -563,6 +563,8 @@ public final class AnalyzeWorkspaceTool implements McpTool {
     private JsonObject analyzeJarSigning(Workspace workspace, WorkspaceResource target) {
         JarSigningReport report = fileMetadataAnalysisService.analyzeJarSigning(workspace, target);
         JsonObject result = new JsonObject();
+        result.addProperty("signature_scope", "jar_v1_meta_inf_only");
+        result.addProperty("apk_v2_v3_checked", false);
         if (report == null) {
             result.addProperty("signed", false);
             result.add("manifest_path", JsonNull.INSTANCE);
@@ -713,6 +715,8 @@ public final class AnalyzeWorkspaceTool implements McpTool {
                 "description",
                 "Optional analysis sections to run; omit for fast triage "
                         + "(entries, anti_reversal, android_permissions, file_metadata, jar_signing). "
+                        + "Note: jar_signing checks traditional JAR / APK v1 (META-INF) signatures only "
+                        + "and does not inspect APK Signature Scheme v2/v3/v4 Signing Blocks. "
                         + "Include transformer_impact to dry-run anti-tamper cleanup impact."
         );
         properties.add("sections", sections);
