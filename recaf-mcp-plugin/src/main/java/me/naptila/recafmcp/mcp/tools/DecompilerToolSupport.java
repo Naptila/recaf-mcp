@@ -147,7 +147,7 @@ final class DecompilerToolSupport {
             JvmClassInfo classInfo) {
         try {
             return CompletableFuture.supplyAsync(() -> {
-                DecompileResult primaryResult = runSingleDecompiler(decompiler, workspace, classInfo);
+                DecompileResult primaryResult = runSingleDecompiler(manager, decompiler, workspace, classInfo);
                 if (isSuccessfulSource(primaryResult) || !allowVineflowerFallback) {
                     return new IsolatedDecompilation(
                             decompiler.getName(),
@@ -167,7 +167,7 @@ final class DecompilerToolSupport {
                             null
                     );
                 }
-                DecompileResult fallbackResult = runSingleDecompiler(vineflower, workspace, classInfo);
+                DecompileResult fallbackResult = runSingleDecompiler(manager, vineflower, workspace, classInfo);
                 if (isSuccessfulSource(fallbackResult)) {
                     return new IsolatedDecompilation(
                             vineflower.getName(),
@@ -192,20 +192,47 @@ final class DecompilerToolSupport {
         }
     }
 
-    private static DecompileResult runSingleDecompiler(JvmDecompiler decompiler,
+    private static DecompileResult runSingleDecompiler(DecompilerManager manager,
+                                                       JvmDecompiler decompiler,
                                                        Workspace workspace,
                                                        JvmClassInfo classInfo) {
-        DecompileResult result = decompiler.decompile(workspace, classInfo);
+        DecompileResult result = invokeDecompiler(manager, decompiler, workspace, classInfo);
         if (shouldRetryIsolatedInnerClass(classInfo, result)
                 && !Thread.currentThread().isInterrupted()) {
             try {
                 JvmClassInfo isolated = isolateInnerClassForDecompilation(classInfo);
-                return decompiler.decompile(workspace, isolated);
+                return invokeDecompiler(manager, decompiler, workspace, isolated);
             } catch (RuntimeException ignored) {
                 return result;
             }
         }
         return result;
+    }
+
+    private static DecompileResult invokeDecompiler(DecompilerManager manager,
+                                                    JvmDecompiler decompiler,
+                                                    Workspace workspace,
+                                                    JvmClassInfo classInfo) {
+        if (manager == null) {
+            return decompiler.decompile(workspace, classInfo);
+        }
+        CompletableFuture<DecompileResult> future = manager.decompile(decompiler, workspace, classInfo);
+        try {
+            return future.get();
+        } catch (InterruptedException ex) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new CancellationException("decompilation interrupted");
+        } catch (ExecutionException ex) {
+            Throwable cause = ex.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new CompletionException(cause != null ? cause : ex);
+        }
     }
 
     private static boolean isSuccessfulSource(DecompileResult result) {

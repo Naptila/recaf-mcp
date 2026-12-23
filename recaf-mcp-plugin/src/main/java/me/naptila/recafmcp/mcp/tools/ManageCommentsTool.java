@@ -9,6 +9,7 @@ import me.naptila.recafmcp.mcp.util.ToolCancellation;
 import software.coley.recaf.info.ClassInfo;
 import software.coley.recaf.info.member.FieldMember;
 import software.coley.recaf.info.member.MethodMember;
+import software.coley.recaf.info.properties.builtin.CachedDecompileProperty;
 import software.coley.recaf.path.ClassPathNode;
 import software.coley.recaf.path.PathNodes;
 import software.coley.recaf.services.comment.ClassComments;
@@ -180,8 +181,8 @@ public final class ManageCommentsTool implements McpTool {
 
         return switch (request.action()) {
             case "get" -> executeGet(workspace, entry, classPath, field, method);
-            case "set" -> executeSet(workspace, entry, classPath, field, method, request.comment());
-            case "delete" -> executeDelete(workspace, entry, classPath, field, method);
+            case "set" -> executeSet(workspace, bundle, entry, classPath, field, method, request.comment());
+            case "delete" -> executeDelete(workspace, bundle, entry, classPath, field, method);
             default -> throw new IllegalArgumentException("unsupported action: " + request.action());
         };
     }
@@ -317,6 +318,7 @@ public final class ManageCommentsTool implements McpTool {
     }
 
     private JsonObject executeSet(Workspace workspace,
+                                  ClassBundle<? extends ClassInfo> bundle,
                                   ClassToolSupport.Entry entry,
                                   ClassPathNode classPath,
                                   FieldMember field,
@@ -335,6 +337,7 @@ public final class ManageCommentsTool implements McpTool {
             previous = classComments.getClassComment();
             classComments.setClassComment(comment);
         }
+        invalidateDecompileCache(bundle, entry);
         JsonObject structured = targetMetadata("set", entry, field, method);
         structured.addProperty("comment", comment);
         addNullable(structured, "previous_comment", previous);
@@ -342,6 +345,7 @@ public final class ManageCommentsTool implements McpTool {
     }
 
     private JsonObject executeDelete(Workspace workspace,
+                                     ClassBundle<? extends ClassInfo> bundle,
                                      ClassToolSupport.Entry entry,
                                      ClassPathNode classPath,
                                      FieldMember field,
@@ -366,6 +370,9 @@ public final class ManageCommentsTool implements McpTool {
                 workspaceComments.deleteClassComments(classPath);
             }
         }
+        if (previous != null) {
+            invalidateDecompileCache(bundle, entry);
+        }
         JsonObject structured = targetMetadata("delete", entry, field, method);
         structured.addProperty("deleted", previous != null);
         addNullable(structured, "previous_comment", previous);
@@ -373,6 +380,19 @@ public final class ManageCommentsTool implements McpTool {
                 previous != null ? "deleted comment on target" : "no comment existed on target",
                 structured
         );
+    }
+
+    private static void invalidateDecompileCache(ClassBundle<? extends ClassInfo> bundle,
+                                                 ClassToolSupport.Entry entry) {
+        CachedDecompileProperty.remove(entry.classInfo());
+        String className = entry.className();
+        int dollar = className.indexOf('$');
+        if (dollar > 0 && bundle != null) {
+            ClassInfo outer = bundle.get(className.substring(0, dollar));
+            if (outer != null) {
+                CachedDecompileProperty.remove(outer);
+            }
+        }
     }
 
     private static JsonObject targetMetadata(String action,
