@@ -18,16 +18,16 @@ MCP 客户端 ── stdio ──> Python 桥接器 ── 带认证的本地回
 
 | 领域 | 支持能力 |
 | --- | --- |
-| 浏览与资源编辑 | 工作区摘要（含多 DEX 明细、嵌套内嵌 JAR、已挂载支持库 `supporting_resources` 与 `patched_class_count`）、一键工作区侦察（`analyze_workspace`：入口点、反逆向指标、Android 权限、文件哈希、JAR 签名证书与可选转换器影响评估）、支持库挂载管理（`manage_supporting_resources`）、类/成员注释管理（`manage_comments`）、类列表、归档文件列表、解码后的 `AndroidManifest.xml`/二进制 XML/`resources.arsc` 资源表；支持通过 `write_file` 新增、编辑或删除主归档资源文件 |
+| 浏览与资源编辑 | 工作区摘要（含多 DEX 明细、嵌套内嵌 JAR、已挂载支持库 `supporting_resources` 与 `patched_class_count`）、一键工作区侦察（`analyze_workspace`：入口点、反逆向指标、Android 权限、文件哈希、JAR/APK v1 `META-INF` 签名证书与可选转换器影响评估）、支持库挂载管理（`manage_supporting_resources`）、类/成员注释管理（`manage_comments`）、类列表、归档文件列表、解码后的 `AndroidManifest.xml`/二进制 XML/`resources.arsc` 资源表；支持通过 `write_file` 新增、编辑或删除主归档资源文件 |
 | 反编译 | 单类反编译或导出源码 ZIP；支持隔离超时线程池、默认 CFR 失败自动切 Vineflower、UTF-8 合法标识符文件名保留、内部类自动去重与 Dalvik Jasm `.jasm` 兜底 |
 | 搜索 | 字符串常量（含 `filter` 与 `location_kind`）、数值常量（`search_numbers`：精确/比较/区间/`any_of`，支持 `0x` 十六进制）、自动兼容 `\uXXXX` 与原始 Unicode 的 JVM/DEX 指令与反编译源码搜索、`exact`/`contains`/`regex` 成员查询（含独立 `descriptor_match`）、结构与 opcode 查询、类/方法相似度搜索（`search_similar`）、继承层级查询（`class_hierarchy`）与调用图（接入 Recaf 原生未解析外部调用边、内嵌归档来源路径、Android `invoke-super` 继承解析与会话缓存） |
 | 重命名 | 精确分派族全层级重命名与写后校验（默认拦截 `AutoCloseable` 等外部库覆盖方法）；自动同步 JAR `MANIFEST.MF` + `META-INF/services/*` 与 APK 二进制 `AndroidManifest.xml`，支持 Mixin `package` 相对路径扫描与七种映射格式无损导出/导入 |
-| 修改 JVM | 编译替换 Java 源码（支持外部 `classpath`、内嵌 JAR 虚拟类路径与 `dry_run`）、运行白名单 Recaf 反混淆/命名恢复/特定混淆器转换（自动同步聚合映射与清单引用）、导出/应用 Recaf 原生 JSON 补丁（`workspace_patch`）、ASM 字节码校验门禁保护的 Jasm 方法补丁（支持 `\uXXXX`/点分类名归一化与 `did_you_mean` 提示） |
+| 修改 JVM | 编译替换 Java 源码（支持外部 `classpath`、内嵌 JAR 虚拟类路径与 `dry_run`）、运行白名单 Recaf 反混淆/命名恢复/特定混淆器转换（自动同步聚合映射与清单引用）、ASM 字节码校验门禁保护的 Jasm 方法补丁（支持 `\uXXXX`/点分类名归一化与 `did_you_mean` 提示） |
 | 分析与修改 APK/DEX | 多 DEX 浏览/搜索/调用图、可编辑 Dalvik Jasm 方法补丁、符号重映射、单类 DEX 重建 |
 | 脚本自动化 | 编译并执行与当前 Recaf 版本匹配的 Java 脚本，支持结构化返回及主资源 + 内嵌资源类变更追踪 |
 | 会话管理 | 多并发隔离 Worker（启动前魔数快速校验与重复打开提醒）、JAR/APK/DEX 原子保存（JAR `MANIFEST.MF` 置首、重命名类保留原槽位、`jar_signature_status`、APK 16 KiB `.so` 页对齐、DEX 重写体积差统计、未改动 DEX/嵌套 JAR 原样保留）、按需脏状态自动保存与异常恢复 |
 
-全部 35 个工具都会在首次 `tools/list` 时一次性公布，客户端无需支持动态工具列表通知。
+全部 34 个工具都会在首次 `tools/list` 时一次性公布，客户端无需支持动态工具列表通知。
 
 ## 环境要求
 
@@ -189,7 +189,7 @@ Windows 包管理器生成的 `java` 垫片（Scoop、Chocolatey、mise、jabba 
 | 工具 | 用途 | 关键选项 / 输出 |
 | --- | --- | --- |
 | `workspace_info` | 汇总工作区资源 | JVM/Android/文件计数、`patched_class_count`、逐 DEX 明细 `android_bundles`、`supporting_resources` 与内嵌归档 `embedded_resources` |
-| `analyze_workspace` | 执行工作区侦察分析 | 入口点发现（JVM/Android/Minecraft）、反逆向指标（非法命名、导入修复类、可选 `transformer_impact`）、Android 权限与等级、文件多算法哈希、JAR 签名证书 |
+| `analyze_workspace` | 执行工作区侦察分析 | 入口点发现（JVM/Android/Minecraft）、反逆向指标（非法命名、导入修复类、可选 `transformer_impact`）、Android 权限与等级、文件多算法哈希、JAR/APK v1（`META-INF`）签名证书 |
 | `manage_supporting_resources` | 管理附加支持库 | `list`/`add`/`remove` 外部 JAR/APK/DEX/JMOD/class 依赖库，增强反编译类型推导、继承图、调用图与 `patch_class` |
 | `manage_comments` | 管理工作区注释 | `list`/`get`/`set`/`delete` 类、字段或方法注释（自动融入反编译结果） |
 | `list_classes` | 列出内部类名 | 支持 `scope`、`dex_name`、`resource`、`include_embedded`、`filter` 与作用域提示 |
@@ -222,7 +222,6 @@ Windows 包管理器生成的 `java` 垫片（Scoop、Chocolatey、mise、jabba 
 | `apply_mappings` | 导入内联映射文本 | 支持七种映射格式（反向 ProGuard 自动返回 `direction_hint`）、自动补全级联 `Outer$Inner` 与方法分派族、`dry_run` 及清单与 `META-INF/services/*` 联动 |
 | `export_mappings` | 导出当前会话累计映射 | 七种格式无损导出（含未改名宿主类上的成员重命名），支持 `direction`（默认 `original_to_current` 或标准 ProGuard `target_to_original`）、条目统计与 SHA-256 |
 | `transform_workspace` | 运行白名单 Recaf JVM 转换 | 基于隔离快照事务执行；支持有序 `phases`、类型化 `options`、`dry_run`，命名恢复类转换自动同步聚合映射与清单 |
-| `workspace_patch` | 导出或应用 Recaf JSON 补丁 | `export`（分页、`if_sha256`）或 `apply`（支持 `dry_run`）Recaf 原生 JVM 汇编/文本/删除补丁 |
 | `patch_class` | 编译替换 Java 源码 | 仅限 JVM；支持外部 `classpath`、内嵌 JAR 虚拟类路径（`include_embedded_classpath`）与 `dry_run`，默认保持原 classfile 目标版本 |
 | `get_method_assembly` | 反汇编单个精确方法 | 返回可编辑的 JVM 或 Dalvik Jasm（返回规范化类名/方法名，支持 `\uXXXX` 输入反转义）；支持 `resource`（内嵌只读附带 `editable_reason`） |
 | `patch_instructions` | 汇编替换单个方法实现 | 诊断按行列消息去重，内置 ASM `BasicVerifier` + Jasm 类型门禁（`allow_unverifiable=true` 可放行）、`verification_passed`、`preview_assembly_sha256` 与原样无损短路 |
@@ -238,7 +237,7 @@ Windows 包管理器生成的 `java` 垫片（Scoop、Chocolatey、mise、jabba 
   `cycle_class_removal`，命名恢复转换器（`illegal_name_mapping`、
   `source_name_restoration`、`enum_name_restoration`、
   `kotlin_name_restoration`）以及特定混淆器转换器（`dasho_opaque_seed_folding`、
-  `zkm_decryption_cleanup`、`zkm_parameter_unpacking`）。参数范围与多阶段配置详见
+  `zkm_decryption_cleanup`）。参数范围与多阶段配置详见
   [recaf-mcp-bridge/README.md](recaf-mcp-bridge/README.md)。
 - **Dalvik Jasm 补丁（`get_method_assembly` / `patch_instructions`）：** Jasm 3.2
   会根据指令自动计算 Dalvik 寄存器帧大小，同时支持 `p0`/`this` 参数别名与物理
@@ -256,7 +255,7 @@ Windows 包管理器生成的 `java` 垫片（Scoop、Chocolatey、mise、jabba 
 ### 通用约定与格式支持矩阵
 
 - **条件读取（`if_sha256`）：** `read_file`、`decompile_class`、`export_mappings`、
-  `workspace_patch`（`action="export"`）、`get_class_bytecode` 与 `get_method_assembly` 支持传入上次完整内容的哈希；若未变化则返回
+  `get_class_bytecode` 与 `get_method_assembly` 支持传入上次完整内容的哈希；若未变化则返回
   `unchanged=true` 并省略正文。若对话上下文压缩导致旧正文丢失，请省略 `if_sha256` 重新获取。
 - **JVM 与 Android 能力对照：**
 

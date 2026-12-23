@@ -18,16 +18,16 @@ No Recaf source checkout, modified Recaf build, or PyPI dependency is needed.
 
 | Area | Capabilities |
 | --- | --- |
-| Browse | Workspace summary (including per-DEX bundles, nested JARs, attached `supporting_resources`, & `patched_class_count`), workspace triage (`analyze_workspace`: entry points, anti-reversal indicators, Android permissions, file hashes, JAR signing, optional transformer impact), supporting library management (`manage_supporting_resources`), class/member comments (`manage_comments`), classes, archive files, decoded `AndroidManifest.xml`, binary XML, and `resources.arsc` tables; create/update/delete primary archive entries via `write_file` |
+| Browse | Workspace summary (including per-DEX bundles, nested JARs, attached `supporting_resources`, & `patched_class_count`), workspace triage (`analyze_workspace`: entry points, anti-reversal indicators, Android permissions, file hashes, JAR/APK v1 `META-INF` signing, optional transformer impact), supporting library management (`manage_supporting_resources`), class/member comments (`manage_comments`), classes, archive files, decoded `AndroidManifest.xml`, binary XML, and `resources.arsc` tables; create/update/delete primary archive entries via `write_file` |
 | Decompile | Single class or filtered source-ZIP export via CFR, Procyon, Vineflower (auto-fallback from default CFR), or Fallback, with isolated per-class timeouts, inner-class deduplication, UTF-8 identifier filenames, and Dalvik Jasm fallback |
 | Search | String constants (with `filter` & `location_kind`), numeric constants (`search_numbers`: exact/comparison/range/`any_of` including `0x` hex), `\uXXXX`/raw-Unicode-normalized JVM/DEX instructions and decompiled source lines (with Dalvik Jasm fallback), exact/substring/regex member queries (`descriptor_match`), structural/opcode queries, class/method similarity search (`search_similar`), class hierarchy (`class_hierarchy`), and call graphs (including native Recaf unresolved JVM boundary edges, Android super-call resolution, & cached/lazy multi-DEX graphs) |
 | Rename | Exact-family inheritance-safe class, method, and field renames (`AutoCloseable` / library-override guard); automatic JAR `MANIFEST.MF` + `META-INF/services/*` & APK binary `AndroidManifest.xml` sync, Mixin package-relative & config reference warnings, and lossless 7-format mapping export/import |
-| Patch JVM | Compile replacement Java source (`classpath`, embedded-JAR virtual classpath, `dry_run`), run allowlisted Recaf deobfuscation, naming-restoration, & obfuscator-specific transforms (with aggregate-mapping & manifest sync), export/apply native Recaf JSON patches (`workspace_patch`), assemble & ASM-verify exact Jasm methods (`\uXXXX` & dotted-name normalization + `did_you_mean` hints) |
+| Patch JVM | Compile replacement Java source (`classpath`, embedded-JAR virtual classpath, `dry_run`), run allowlisted Recaf deobfuscation, naming-restoration, & obfuscator-specific transforms (with aggregate-mapping & manifest sync), assemble & ASM-verify exact Jasm methods (`\uXXXX` & dotted-name normalization + `did_you_mean` hints) |
 | Analyze & Patch APK/DEX | Multi-DEX browsing/search/call graphs, editable Dalvik Jasm method patching, symbol remapping, reconstructed single-class DEX |
 | Automate | Compile and execute version-matched Recaf Java scripts with structured output and primary + embedded bundle change tracking |
 | Manage sessions | Concurrent isolated Workers (pre-launch magic-byte check & duplicate-open warning), atomic JAR/APK/DEX saves (manifest-first JAR streaming, original renamed-class slots, `jar_signature_status`, `zipalign -P 16 4` 16 KiB `.so` page-aligned APKs, DEX rewrite deltas, untouched DEX/nested-JAR preservation), dirty-aware autosave, recovery |
 
-All 35 tools are advertised upfront on `tools/list`, so MCP clients do not need
+All 34 tools are advertised upfront on `tools/list`, so MCP clients do not need
 dynamic tool-list notifications.
 
 ## Requirements
@@ -227,7 +227,7 @@ APK/DEX workspaces, `"jvm"` otherwise).
 | Tool | Purpose | Key options / output |
 | --- | --- | --- |
 | `workspace_info` | Summarize loaded resources | JVM/Android/file counts, `patched_class_count`, per-DEX `android_bundles`, `supporting_resources`, and `embedded_resources` |
-| `analyze_workspace` | Run Recaf workspace triage | Entry points (JVM/Android/Minecraft), anti-reversal (`illegal_name`, `patched_on_import`, optional `transformer_impact`), Android permissions, file hashes, and JAR signing certificates |
+| `analyze_workspace` | Run Recaf workspace triage | Entry points (JVM/Android/Minecraft), anti-reversal (`illegal_name`, `patched_on_import`, optional `transformer_impact`), Android permissions, file hashes, and JAR/APK v1 (`META-INF`) signing certificates |
 | `manage_supporting_resources` | Attach/detach supporting libraries | `list`/`add`/`remove` external JAR/APK/DEX/JMOD/class libraries on the open workspace to improve decompilation, inheritance, call graphs, and `patch_class` |
 | `manage_comments` | Manage class/member comments | `list`/`get`/`set`/`delete` Recaf comments on classes, fields, or methods (also injected into decompiled output) |
 | `list_classes` | List internal class names | `scope`, `dex_name`, `resource`, `include_embedded`, `filter`, scope hints |
@@ -260,7 +260,6 @@ APK/DEX workspaces, `"jvm"` otherwise).
 | `apply_mappings` | Apply inline mapping text | 7 Recaf formats (`direction_hint` on reversed ProGuard input), cascaded `Outer$Inner` & method-family expansion, `dry_run`, JAR/APK manifest & `META-INF/services/*` sync |
 | `export_mappings` | Export session mapping history | Lossless 7-format export (including member-only renames on unrenamed owners), `direction` (`original_to_current` or ProGuard `target_to_original`), counts & SHA-256 |
 | `transform_workspace` | Run allowlisted Recaf JVM transforms | Transactional detached snapshot; ordered `phases`, typed `options`, `dry_run`, plus aggregate-mapping & manifest sync for mapping-producing transforms |
-| `workspace_patch` | Export or apply Recaf JSON patches | `export` (paged, `if_sha256`) or `apply` (`dry_run`) native Recaf JVM assembler diffs, text diffs, and removals |
 | `patch_class` | Compile replacement Java source | JVM only; supports external `classpath`, virtual embedded-JAR classpath (`include_embedded_classpath`), `dry_run`, and preserves original classfile target version by default |
 | `get_method_assembly` | Disassemble one exact method | Editable JVM or Dalvik Jasm (canonical owner/name output, `\uXXXX` input normalization); `resource` (`editable_reason` when read-only) |
 | `patch_instructions` | Assemble a replacement method | Deduplicated diagnostics, ASM `BasicVerifier` + Jasm type gate (`allow_unverifiable=true` override), `verification_passed`, `preview_assembly_sha256`, no-op hash short-circuit |
@@ -277,8 +276,7 @@ APK/DEX workspaces, `"jvm"` otherwise).
   naming-restoration transforms (`illegal_name_mapping`,
   `source_name_restoration`, `enum_name_restoration`,
   `kotlin_name_restoration`), and obfuscator-specific transforms
-  (`dasho_opaque_seed_folding`, `zkm_decryption_cleanup`,
-  `zkm_parameter_unpacking`).
+  (`dasho_opaque_seed_folding`, `zkm_decryption_cleanup`).
   See [recaf-mcp-bridge/README.md](recaf-mcp-bridge/README.md) for per-alias
   options and multi-phase plan syntax.
 - **Dalvik Jasm patching (`get_method_assembly` / `patch_instructions`):** Jasm
@@ -307,7 +305,7 @@ return structured data in `script_result`.
 ### Shared Conventions & Format Matrix
 
 - **Conditional reads (`if_sha256`):** `read_file`, `decompile_class`,
-  `export_mappings`, `workspace_patch` (`action="export"`), `get_class_bytecode`,
+  `export_mappings`, `get_class_bytecode`,
   and `get_method_assembly` return `unchanged=true` without the body when
   `if_sha256` matches. Omit `if_sha256` whenever prior context has been compacted.
 - **JVM vs. Android support:**

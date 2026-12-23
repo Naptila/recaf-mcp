@@ -110,7 +110,7 @@ Every public call has a private operation ID and a cost-based deadline:
 | 15 seconds | `workspace_info`, `list_classes`, `list_files`, `get_class_bytecode`, `get_recaf_script_help` |
 | 60 seconds | `read_file`, `write_file`, `decompile_class`, `search_strings`, `search_numbers`, `search_instructions`, `search_members`, `search_structure`, `class_hierarchy`, `manage_comments`, `rename_symbol`, `export_mappings`, `get_method_assembly` |
 | 120 seconds | `search_code`, `search_similar`, `analyze_workspace`, `manage_supporting_resources`, `call_graph`, `patch_instructions` |
-| 300 seconds | `apply_mappings`, `workspace_patch`, `transform_workspace`, `patch_class`, `run_recaf_script` |
+| 300 seconds | `apply_mappings`, `transform_workspace`, `patch_class`, `run_recaf_script` |
 | 1,800 seconds | `export_sources` |
 
 Timeout and cancellation interrupt cooperative loops before mutation is
@@ -131,15 +131,15 @@ never defines the Bridge-owned `database` property.
   `AntiReversalAnalysisService` (`IllegalNameAntiReversalAnalyzer` and opt-in
   `TransformerImpactAntiReversalAnalyzer`), `AndroidAnalysisService`, and
   `FileMetadataAnalysisService` with selectable `sections`, optional embedded
-  `resource`, and bounded `max_items` (1–500).
+  `resource`, and bounded `max_items` (1–500). `jar_signing` covers traditional
+  JAR / APK v1 (`META-INF`) signatures only and does not inspect APK Signature
+  Scheme v2/v3/v4 Signing Blocks.
 - `manage_supporting_resources`: lists, adds (up to 16 validated JAR/ZIP/JMOD/
   APK/DEX/class files), or removes supporting library resources on the live
-  workspace without mutating the primary archive.
+  workspace without mutating the primary archive (closing detached resources).
 - `manage_comments`: lists, gets, sets, or deletes class/field/method comments
-  through Recaf's `CommentManager`.
-- `workspace_patch`: exports (`if_sha256` + paged JSON up to 16 Mi chars) or
-  validates/applies (`dry_run`, up to 2 Mi chars) native Recaf `WorkspacePatch`
-  documents via `PatchProvider` and `PatchApplier`.
+  through Recaf's `CommentManager` (invalidating `CachedDecompileProperty` so
+  comments immediately appear via `DecompilerManager` filters).
 - `list_classes`: sorted JVM and/or Android names across primary or embedded
   resources (`resource`, `include_embedded`), 20-entry default pages capped at
   500, plus scope/embedded hints when `scope` is omitted.
@@ -247,10 +247,11 @@ never defines the Bridge-owned `database` property.
   naming-restoration transforms (`illegal_name_mapping`,
   `source_name_restoration`, `enum_name_restoration`,
   `kotlin_name_restoration`), and obfuscator-specific transforms
-  (`dasho_opaque_seed_folding`, `zkm_decryption_cleanup`,
-  `zkm_parameter_unpacking`). Mapping-producing transforms synchronize
+  (`dasho_opaque_seed_folding`, `zkm_decryption_cleanup`). Mapping-producing transforms synchronize
   `AggregateMappingManager`, original class names, and JAR manifest/service
-  entries.
+  entries, and results report `selected_jvm_class_count`,
+  `skipped_android_class_count`, `direct_modified_class_count`,
+  `mapping_driven_class_count`, and per-phase `mapping_counts`.
   The existing four conservative metadata defaults are unchanged. All phases
   run on detached JVM class bundles (including multi-release bundles), capped
   at 256 MiB of snapshot class bytes including supporting resources. Nested

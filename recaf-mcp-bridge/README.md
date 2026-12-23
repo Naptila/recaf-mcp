@@ -369,7 +369,10 @@ fast triage set (`entries`, `anti_reversal`, `android_permissions`,
 dry-run Recaf's anti-tamper cleanup impact analyzer. Results report discovered
 JVM/Android/Minecraft entry points, illegal-name and CafeDude import-patched
 classes, Android permissions with protection levels, MD5/SHA-1/SHA-256/SHA-512
-hashes, and parsed JAR X.509 certificate metadata.
+hashes, and parsed JAR/APK v1 (`META-INF`) X.509 certificate metadata
+(`jar_signing` reports `signature_scope="jar_v1_meta_inf_only"` and
+`apk_v2_v3_checked=false`; APK Signature Scheme v2/v3/v4 Signing Blocks are not
+inspected).
 
 `class_hierarchy(database, class_name, direction="both", include_library=true,
 max_depth=8, offset=0, limit=50)` queries Recaf's `InheritanceGraph` (plus a
@@ -396,14 +399,8 @@ primary archive. Attached libraries enrich decompilation, `class_hierarchy`,
 member_name?, descriptor?, comment?, filter?, scope="auto", dex_name?,
 resource?, include_embedded=false, offset=0, limit=50)` lists, reads, sets, or
 deletes Recaf comments on classes, fields, or methods via `CommentManager`.
-Comments set here also integrate with Recaf's decompiler comment insertion.
-
-`workspace_patch(database, action="export", patch_json?, dry_run=false,
-offset=0, limit=32768, if_sha256?)` exports the current session's JVM
-assembler diffs, text file diffs, and removals as a Recaf JSON patch
-(`action="export"`, paged with conditional `if_sha256`), or validates/applies an
-inline Recaf JSON patch (`action="apply"`, capped at 2 MiB, marking the session
-dirty when `applied=true`).
+Comments set here integrate with Recaf's `DecompilerManager` filters and clear
+cached decompilations for the target class.
 
 `search_instructions(database, text, regex=false, filter?, scope="jvm",
 dex_name?, offset=0, limit=10)` searches instructions without decompiling
@@ -618,10 +615,12 @@ aliases. Omitting `transformers` selects the conservative
 `cycle_class_removal`, naming-restoration transforms (`illegal_name_mapping`,
 `source_name_restoration`, `enum_name_restoration`,
 `kotlin_name_restoration`), and obfuscator-specific transforms
-(`dasho_opaque_seed_folding`, `zkm_decryption_cleanup`,
-`zkm_parameter_unpacking`). Mapping-producing transforms update Recaf's
+(`dasho_opaque_seed_folding`, `zkm_decryption_cleanup`). Mapping-producing transforms update Recaf's
 `AggregateMappingManager`, preserve original class names, and synchronize JAR
-`MANIFEST.MF` / `META-INF/services/*` entries. Processing is restricted to primary JVM bundles,
+`MANIFEST.MF` / `META-INF/services/*` entries. Results report
+`selected_jvm_class_count`, `skipped_android_class_count`,
+`direct_modified_class_count`, `mapping_driven_class_count`, and per-phase
+`mapping_counts`. Processing is restricted to primary JVM bundles,
 including multi-release bundles, and can be narrowed by internal-name prefix.
 Nested archives and supporting libraries resolve types but are excluded from
 transformation. Native dependencies are included by Recaf. All phases run on
