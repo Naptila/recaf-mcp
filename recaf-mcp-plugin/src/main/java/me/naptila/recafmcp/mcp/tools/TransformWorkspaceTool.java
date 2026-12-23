@@ -38,7 +38,6 @@ import software.coley.recaf.services.deobfuscation.transform.generic.VariableFol
 import software.coley.recaf.services.deobfuscation.transform.generic.VariableTableNormalizingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.specific.dasho.DashOpaqueSeedFoldingTransformer;
 import software.coley.recaf.services.deobfuscation.transform.specific.zkm.ZkmDecryptionCleanupTransformer;
-import software.coley.recaf.services.deobfuscation.transform.specific.zkm.ZkmParameterUnpackingTransformer;
 import software.coley.recaf.services.mapping.IntermediateMappings;
 import software.coley.recaf.services.mapping.aggregate.AggregateMappingManager;
 import software.coley.recaf.services.mapping.aggregate.AggregatedMappings;
@@ -203,11 +202,14 @@ public final class TransformWorkspaceTool implements McpTool {
             Set<String> plannedRemoved = new java.util.TreeSet<>();
             List<TransformFailure> failures = new ArrayList<>();
             List<PhaseSummary> phases = new ArrayList<>();
+            int selectedJvmClasses = countSelectedJvmClasses(workspace.getPrimaryResource(), request.classPrefix());
+            int skippedAndroidClasses = countAndroidClasses(workspace.getPrimaryResource());
             AggregatedMappings combinedMappings = new AggregatedMappings(workspace);
             for (var phase : result.phaseResults()) {
                 JvmTransformResult output = phase.result();
                 int modifiedCount = 0;
                 int removedCount = 0;
+                MappingCounts phaseMappingCounts = MappingCounts.EMPTY;
                 if (output != null) {
                     output.getTransformedClasses().keySet().forEach(path -> plannedModified.add(path.getValue().getName()));
                     output.getClassesToRemove().forEach(path -> plannedRemoved.add(path.getValue().getName()));
@@ -221,6 +223,7 @@ public final class TransformWorkspaceTool implements McpTool {
                             failures.add(new TransformFailure(path.getValue().getName(), alias(type), exceptionMessage(failure)))));
                     IntermediateMappings phaseMappings = output.getMappingsToApply();
                     if (phaseMappings != null && !phaseMappings.isEmpty()) {
+                        phaseMappingCounts = countMappings(phaseMappings);
                         combinedMappings.update(phaseMappings);
                     }
                 }
@@ -229,7 +232,7 @@ public final class TransformWorkspaceTool implements McpTool {
                     failures.add(new TransformFailure(null, "phase:" + phase.phase().id(), phase.status().name()));
                 }
                 phases.add(new PhaseSummary(phase.phase().id(), phase.status().name().toLowerCase(java.util.Locale.ROOT),
-                        phase.passes(), modifiedCount, removedCount));
+                        phase.passes(), modifiedCount, removedCount, phaseMappingCounts));
             }
             failures.sort(Comparator.comparing(TransformFailure::className, Comparator.nullsFirst(String::compareTo))
                     .thenComparing(TransformFailure::transformer));
@@ -242,21 +245,27 @@ public final class TransformWorkspaceTool implements McpTool {
                     jvmRenames.put(oldName, mapping.getNewName());
                 }
             });
-            MappingCounts mappingCounts = new MappingCounts(
-                    combinedMappings.getClasses().size(),
-                    combinedMappings.getFields().values().stream().mapToInt(List::size).sum(),
-                    combinedMappings.getMethods().values().stream().mapToInt(List::size).sum(),
-                    combinedMappings.getVariables().values().stream().mapToInt(List::size).sum()
-            );
+            MappingCounts mappingCounts = countMappings(combinedMappings);
             boolean complete = result.isComplete() && failures.isEmpty();
             List<String> modified = List.copyOf(plannedModified);
             List<String> removed = List.copyOf(plannedRemoved);
+            int directModifiedCount = plannedModified.size();
+            int mappingDrivenCount = 0;
             EntryPointMetadataSupport.SyncResult syncResult = null;
             if (complete) {
                 // Only the final phase remains unapplied; earlier phases modified the isolated snapshot.
                 result.apply();
                 modified = snapshot.modifiedClasses(request.classPrefix(), hasMappings);
                 removed = snapshot.removedClasses(request.classPrefix(), hasMappings, jvmRenames);
+                if (hasMappings) {
+                    int extraFromMappings = 0;
+                    for (String name : modified) {
+                        if (!plannedModified.contains(name)) {
+                            extraFromMappings++;
+                        }
+                    }
+                    mappingDrivenCount = extraFromMappings;
+                }
                 if (!request.dryRun()) {
                     snapshot.commit(request.classPrefix(), hasMappings, jvmRenames);
                     if (hasMappings && aggregateMappingManager != null) {
@@ -273,7 +282,8 @@ public final class TransformWorkspaceTool implements McpTool {
                 }
             }
             return new TransformSummary(modified, removed, modifications, failures,
-                    mappingCounts, complete && !request.dryRun(), phases, syncResult);
+                    mappingCounts, complete && !request.dryRun(), phases, syncResult,
+                    selectedJvmClasses, skippedAndroidClasses, directModifiedCount, mappingDrivenCount);
         }
     }
 
@@ -343,7 +353,11 @@ public final class TransformWorkspaceTool implements McpTool {
                                           TransformSummary summary) {
         JsonObject structured = requestJson(request);
         structured.addProperty("applied", summary.applied());
+        structured.addProperty("selected_jvm_class_count", summary.selectedJvmClassCount());
+        structured.addProperty("skipped_android_class_count", summary.skippedAndroidClassCount());
         structured.addProperty("modified_class_count", summary.modifiedClasses().size());
+        structured.addProperty("direct_modified_class_count", summary.directModifiedClassCount());
+        structured.addProperty("mapping_driven_class_count", summary.mappingDrivenClassCount());
         structured.addProperty("removed_class_count", summary.removedClasses().size());
         structured.addProperty("failure_count", summary.failureCount());
         JsonArray phaseResults = new JsonArray();
@@ -354,6 +368,7 @@ public final class TransformWorkspaceTool implements McpTool {
             json.addProperty("passes", phase.passes());
             json.addProperty("modified_class_count", phase.modifiedClasses());
             json.addProperty("removed_class_count", phase.removedClasses());
+            json.add("mapping_counts", mappingCountsJson(phase.mappingCounts()));
             phaseResults.add(json);
         });
         structured.add("phase_results", phaseResults);
@@ -396,16 +411,59 @@ public final class TransformWorkspaceTool implements McpTool {
                 summary.failures().size() > MAX_FAILURE_DETAILS
         );
 
-        JsonObject mappings = new JsonObject();
-        mappings.addProperty("classes", summary.mappingCounts().classes());
-        mappings.addProperty("fields", summary.mappingCounts().fields());
-        mappings.addProperty("methods", summary.mappingCounts().methods());
-        mappings.addProperty("variables", summary.mappingCounts().variables());
-        structured.add("mapping_counts", mappings);
+        structured.add("mapping_counts", mappingCountsJson(summary.mappingCounts()));
         if (summary.syncResult() != null) {
             EntryPointMetadataSupport.addSyncMetadata(structured, summary.syncResult());
         }
         return structured;
+    }
+
+    private static JsonObject mappingCountsJson(MappingCounts counts) {
+        JsonObject mappings = new JsonObject();
+        MappingCounts safe = counts == null ? MappingCounts.EMPTY : counts;
+        mappings.addProperty("classes", safe.classes());
+        mappings.addProperty("fields", safe.fields());
+        mappings.addProperty("methods", safe.methods());
+        mappings.addProperty("variables", safe.variables());
+        return mappings;
+    }
+
+    private static MappingCounts countMappings(IntermediateMappings mappings) {
+        return new MappingCounts(
+                mappings.getClasses().size(),
+                mappings.getFields().values().stream().mapToInt(List::size).sum(),
+                mappings.getMethods().values().stream().mapToInt(List::size).sum(),
+                mappings.getVariables().values().stream().mapToInt(List::size).sum()
+        );
+    }
+
+    private static int countSelectedJvmClasses(WorkspaceResource primary, String classPrefix) {
+        int count = countMatching(primary.getJvmClassBundle(), classPrefix);
+        for (var bundle : primary.getVersionedJvmClassBundles().values()) {
+            count += countMatching(bundle, classPrefix);
+        }
+        return count;
+    }
+
+    private static int countMatching(ClassBundle<?> bundle, String classPrefix) {
+        if (classPrefix == null) {
+            return bundle.size();
+        }
+        int count = 0;
+        for (ClassInfo info : bundle.values()) {
+            if (info.getName().startsWith(classPrefix)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static int countAndroidClasses(WorkspaceResource primary) {
+        int count = 0;
+        for (var bundle : primary.getAndroidClassBundles().values()) {
+            count += bundle.size();
+        }
+        return count;
     }
 
     private static JsonObject requestJson(TransformRequest request) {
@@ -480,7 +538,6 @@ public final class TransformWorkspaceTool implements McpTool {
         allowed.put("kotlin_name_restoration", KotlinNameRestorationTransformer.class);
         allowed.put("dasho_opaque_seed_folding", DashOpaqueSeedFoldingTransformer.class);
         allowed.put("zkm_decryption_cleanup", ZkmDecryptionCleanupTransformer.class);
-        allowed.put("zkm_parameter_unpacking", ZkmParameterUnpackingTransformer.class);
         return Map.copyOf(allowed);
     }
 
@@ -559,6 +616,7 @@ public final class TransformWorkspaceTool implements McpTool {
     }
 
     record MappingCounts(int classes, int fields, int methods, int variables) {
+        static final MappingCounts EMPTY = new MappingCounts(0, 0, 0, 0);
     }
 
     record TransformSummary(List<String> modifiedClasses,
@@ -568,23 +626,30 @@ public final class TransformWorkspaceTool implements McpTool {
                             MappingCounts mappingCounts,
                             boolean applied,
                             List<PhaseSummary> phases,
-                            EntryPointMetadataSupport.SyncResult syncResult) {
+                            EntryPointMetadataSupport.SyncResult syncResult,
+                            int selectedJvmClassCount,
+                            int skippedAndroidClassCount,
+                            int directModifiedClassCount,
+                            int mappingDrivenClassCount) {
         TransformSummary(List<String> modifiedClasses, List<String> removedClasses,
                          Map<String, Integer> modifications, List<TransformFailure> failures,
                          MappingCounts mappingCounts, boolean applied) {
-            this(modifiedClasses, removedClasses, modifications, failures, mappingCounts, applied, List.of(), null);
+            this(modifiedClasses, removedClasses, modifications, failures, mappingCounts, applied,
+                    List.of(), null, 0, 0, modifiedClasses.size(), 0);
         }
         TransformSummary(List<String> modifiedClasses, List<String> removedClasses,
                          Map<String, Integer> modifications, List<TransformFailure> failures,
                          MappingCounts mappingCounts, boolean applied, List<PhaseSummary> phases) {
-            this(modifiedClasses, removedClasses, modifications, failures, mappingCounts, applied, phases, null);
+            this(modifiedClasses, removedClasses, modifications, failures, mappingCounts, applied,
+                    phases, null, 0, 0, modifiedClasses.size(), 0);
         }
         private int failureCount() {
             return failures.size();
         }
     }
 
-    record PhaseSummary(String id, String status, int passes, int modifiedClasses, int removedClasses) {}
+    record PhaseSummary(String id, String status, int passes, int modifiedClasses, int removedClasses,
+                        MappingCounts mappingCounts) {}
 
     @FunctionalInterface
     interface TransformOperation {
