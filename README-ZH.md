@@ -49,7 +49,7 @@ Bridge；与首次目录发现版本不一致的 Worker 会被拒绝。
 ### 从 GitHub Release 安装（推荐）
 
 1. 从 [最新 GitHub Release](https://github.com/Naptila/recaf-mcp/releases/latest)
-   下载 `recaf-mcp-plugin-1.2.1.jar`，放入 Recaf 的用户插件目录：
+   下载 `recaf-mcp-plugin-1.3.0.jar`，放入 Recaf 的用户插件目录：
 
    | 平台 | Recaf 插件目录 |
    | --- | --- |
@@ -60,7 +60,7 @@ Bridge；与首次目录发现版本不一致的 Worker 会被拒绝。
 2. 使用 `uv` 安装跨平台 Bridge 命令行工具：
 
    ```bash
-   uv tool install https://github.com/Naptila/recaf-mcp/releases/download/v1.2.1/recaf_mcp_bridge-1.2.1-py3-none-any.whl
+   uv tool install https://github.com/Naptila/recaf-mcp/releases/download/v1.3.0/recaf_mcp_bridge-1.3.0-py3-none-any.whl
    ```
 
 升级版本时，请确保 Recaf 插件目录中**仅保留一个** `recaf-mcp-plugin*.jar`，使用
@@ -72,7 +72,7 @@ Bridge；与首次目录发现版本不一致的 Worker 会被拒绝。
 cd /absolute/path/to/recaf-mcp/recaf-mcp-plugin
 ./gradlew clean build
 mkdir -p ~/.config/Recaf/plugins
-cp build/libs/recaf-mcp-plugin-1.2.1.jar ~/.config/Recaf/plugins/
+cp build/libs/recaf-mcp-plugin-1.3.0.jar ~/.config/Recaf/plugins/
 
 cd ..
 uv tool install ./recaf-mcp-bridge

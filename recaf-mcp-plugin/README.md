@@ -11,7 +11,7 @@ and the normal Bridge-managed workflow.
 ## Build
 
 JDK 25 and the checked-in Gradle 9.4.1 wrapper are used. Production classes
-target Java 22.
+target Java 22 against Recaf commit `abf3da39`.
 
 ```bash
 ./gradlew clean build
@@ -22,7 +22,7 @@ target Java 22.
 boundaries. Its production output is:
 
 ```text
-build/libs/recaf-mcp-plugin-1.2.1.jar
+build/libs/recaf-mcp-plugin-1.3.0.jar
 ```
 
 The build checks the service entry and verifies that the plugin does not shade
