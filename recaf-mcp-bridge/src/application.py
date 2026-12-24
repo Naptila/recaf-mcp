@@ -14,7 +14,7 @@ import mcp.types as types
 from config import BridgeConfig, response_profile_from_env
 from discovery import DiscoveredWorkerCatalog, SchemaWorkerDiscovery
 from launcher import WorkerIdentity, WorkerLaunchError, WorkerLauncher
-from proxy import WorkerToolProxy
+from proxy import WorkerToolProxy, format_tombstone_error
 from recovery import RecoveryRegistry
 from results import expose_structured_content
 from schema import StaticToolCatalog, inject_database
@@ -352,6 +352,7 @@ class BridgeToolService:
     async def _list_sessions(self) -> types.CallToolResult:
         now = time.monotonic()
         snapshot = await self._sessions.snapshot_state()
+        tombstones = await self._sessions.recent_tombstones()
         sessions = [
             self._public_session(session, now)
             for session in snapshot.sessions
@@ -361,18 +362,24 @@ class BridgeToolService:
             if snapshot.occupied_slots == 0
             else f"{len(sessions)} Recaf session(s) open, {len(snapshot.pending_ids)} starting."
         )
+        structured: dict[str, Any] = {
+            "sessions": sessions,
+            "pending_sessions": [
+                {"database": sid, "state": "starting"}
+                for sid in snapshot.pending_ids
+            ],
+            "occupied_slots": snapshot.occupied_slots,
+            "max_sessions": snapshot.max_sessions,
+            "available_slots": snapshot.max_sessions - snapshot.occupied_slots,
+        }
+        if tombstones:
+            structured["recent_crashes"] = [
+                item.to_public_dict() for item in tombstones
+            ]
+            text += f" {len(tombstones)} recently crashed session(s) recorded."
         return types.CallToolResult(
             content=[types.TextContent(type="text", text=text)],
-            structuredContent={
-                "sessions": sessions,
-                "pending_sessions": [
-                    {"database": sid, "state": "starting"}
-                    for sid in snapshot.pending_ids
-                ],
-                "occupied_slots": snapshot.occupied_slots,
-                "max_sessions": snapshot.max_sessions,
-                "available_slots": snapshot.max_sessions - snapshot.occupied_slots,
-            },
+            structuredContent=structured,
             isError=False,
         )
 
@@ -402,6 +409,9 @@ class BridgeToolService:
         except SessionStateError as error:
             return _error_result(str(error), "session_not_ready")
         if session is None:
+            tombstone = await self._sessions.get_tombstone(database)
+            if tombstone is not None:
+                return format_tombstone_error(tombstone, "session_crashed")
             return _error_result("unknown Recaf session", "unknown_database")
         return types.CallToolResult(
             content=[
@@ -429,6 +439,9 @@ class BridgeToolService:
             return _error_result("save must be a boolean", "invalid_params")
         session = await self._sessions.get(database)
         if session is None:
+            tombstone = await self._sessions.get_tombstone(database)
+            if tombstone is not None:
+                return format_tombstone_error(tombstone, "session_crashed")
             return _error_result("unknown Recaf session", "unknown_database")
         save = (
             (
@@ -454,8 +467,13 @@ class BridgeToolService:
             assert self._launcher is not None
             was_dirty = session.dirty
             with anyio.CancelScope(shield=True):
-                await self._launcher.abort(database)
+                tombstone = await self._launcher.abort(
+                    database,
+                    crash_reason="Worker process exited before recaf_close",
+                )
             if requested_save is True or arguments.get("output_path") is not None:
+                if tombstone is not None:
+                    return format_tombstone_error(tombstone, "save_failed")
                 return _error_result(
                     "Recaf Worker is no longer running; closed dead session without saving",
                     "save_failed",
@@ -465,6 +483,17 @@ class BridgeToolService:
                 if was_dirty
                 else "Worker process was no longer running."
             )
+            dead_structured: dict[str, Any] = {
+                "database": database,
+                "closed": True,
+                "saved": False,
+                "graceful": False,
+                "warning": dead_warning,
+            }
+            if tombstone is not None:
+                dead_structured["exit_code"] = tombstone.exit_code
+                dead_structured["oom_detected"] = tombstone.oom_detected
+                dead_structured["reason"] = tombstone.reason
             return types.CallToolResult(
                 content=[
                     types.TextContent(
@@ -472,13 +501,7 @@ class BridgeToolService:
                         text=f"Closed dead Recaf session {database} without saving.",
                     )
                 ],
-                structuredContent={
-                    "database": database,
-                    "closed": True,
-                    "saved": False,
-                    "graceful": False,
-                    "warning": dead_warning,
-                },
+                structuredContent=dead_structured,
                 isError=False,
             )
         if save:
@@ -523,6 +546,9 @@ class BridgeToolService:
             return _error_result("overwrite must be a boolean", "invalid_params")
         session = await self._sessions.get(database)
         if session is None:
+            tombstone = await self._sessions.get_tombstone(database)
+            if tombstone is not None:
+                return format_tombstone_error(tombstone, "session_crashed")
             return _error_result("unknown Recaf session", "unknown_database")
         if session.autosave_path is None:
             return _error_result(
@@ -535,7 +561,12 @@ class BridgeToolService:
             ):
                 assert self._launcher is not None
                 with anyio.CancelScope(shield=True):
-                    await self._launcher.abort(database)
+                    tombstone = await self._launcher.abort(
+                        database,
+                        crash_reason="Worker process exited before recaf_save",
+                    )
+                if tombstone is not None:
+                    return format_tombstone_error(tombstone, "worker_crashed")
             return _error_result("Recaf session is not ready", "session_not_ready")
 
         session.busy_count += 1
@@ -569,7 +600,10 @@ class BridgeToolService:
             session.last_touched = time.monotonic()
             if abort_dead and self._launcher is not None:
                 with anyio.CancelScope(shield=True):
-                    await self._launcher.abort(database)
+                    await self._launcher.abort(
+                        database,
+                        crash_reason="Worker process exited during recaf_save",
+                    )
         return self._save_result(session, saved)
 
     async def _save_and_close(

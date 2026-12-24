@@ -63,6 +63,43 @@ class Session:
 
 
 @dataclass(frozen=True, slots=True)
+class SessionTombstone:
+    """Bounded crash summary retained after a Worker exits unexpectedly."""
+
+    sid: str
+    input_path: Path
+    autosave_path: Path | None
+    exit_code: int | None
+    reason: str
+    oom_detected: bool
+    log_tail: str | None
+    dirty: bool
+    died_at: float
+
+    def to_public_dict(self) -> dict[str, object]:
+        autosave_str = (
+            str(self.autosave_path) if self.autosave_path is not None else None
+        )
+        autosave_exists = (
+            self.autosave_path.exists()
+            if self.autosave_path is not None
+            else False
+        )
+        return {
+            "database": self.sid,
+            "state": "crashed",
+            "input_path": str(self.input_path),
+            "autosave_path": autosave_str,
+            "autosave_exists": autosave_exists,
+            "exit_code": self.exit_code,
+            "oom_detected": self.oom_detected,
+            "dirty": self.dirty,
+            "reason": self.reason,
+            "log_tail": self.log_tail,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class SessionSnapshot:
     """One atomic view of active sessions and startup capacity reservations."""
 
@@ -78,12 +115,15 @@ class SessionSnapshot:
 class SessionManager:
     """Own active sessions and count pending launches against the same cap."""
 
+    _MAX_TOMBSTONES = 64
+
     def __init__(self, max_sessions: int) -> None:
         if max_sessions < 1:
             raise ValueError("max_sessions must be positive")
         self._max_sessions = max_sessions
         self._sessions: dict[str, Session] = {}
         self._pending: set[str] = set()
+        self._tombstones: dict[str, SessionTombstone] = {}
         self._lock = anyio.Lock()
 
     async def reserve_slot(self) -> str:
@@ -203,6 +243,23 @@ class SessionManager:
     async def slot_count(self) -> int:
         async with self._lock:
             return len(self._sessions) + len(self._pending)
+
+    async def record_tombstone(self, tombstone: SessionTombstone) -> None:
+        """Retain a bounded summary for a session whose Worker exited unexpectedly."""
+        async with self._lock:
+            self._tombstones.pop(tombstone.sid, None)
+            self._tombstones[tombstone.sid] = tombstone
+            while len(self._tombstones) > self._MAX_TOMBSTONES:
+                oldest = next(iter(self._tombstones))
+                del self._tombstones[oldest]
+
+    async def get_tombstone(self, sid: str) -> SessionTombstone | None:
+        async with self._lock:
+            return self._tombstones.get(sid)
+
+    async def recent_tombstones(self) -> tuple[SessionTombstone, ...]:
+        async with self._lock:
+            return tuple(self._tombstones.values())
 
 
 class PathReservations:

@@ -33,6 +33,8 @@ import java.util.concurrent.TimeoutException;
 final class DecompilerToolSupport {
     static final String PER_CLASS_TIMEOUT_ARGUMENT = "per_class_timeout_sec";
     static final int MAX_PER_CLASS_TIMEOUT_SEC = 300;
+    private static final int VINEFLOWER_MAX_BYTECODE_BYTES = 512 * 1024;
+    private static final int VINEFLOWER_MAX_CONSTANT_POOL_ENTRIES = 32_768;
     private static final int MAX_ISOLATED_DECOMPILER_THREADS = 32;
     private static final java.util.concurrent.atomic.AtomicInteger DECOMPILER_THREAD_IDS =
             new java.util.concurrent.atomic.AtomicInteger();
@@ -147,7 +149,22 @@ final class DecompilerToolSupport {
             JvmClassInfo classInfo) {
         try {
             return CompletableFuture.supplyAsync(() -> {
-                DecompileResult primaryResult = runSingleDecompiler(manager, decompiler, workspace, classInfo);
+                String primaryGuard = decompilerSizeGuardMessage(decompiler, classInfo);
+                if (primaryGuard != null) {
+                    throw new IllegalStateException(primaryGuard);
+                }
+                DecompileResult primaryResult;
+                try {
+                    primaryResult = runSingleDecompiler(manager, decompiler, workspace, classInfo);
+                } catch (VirtualMachineError err) {
+                    throw new IllegalStateException(
+                            decompiler.getName() + " exhausted JVM resources ("
+                                    + err.getClass().getSimpleName()
+                                    + ") on class " + classInfo.getName()
+                                    + "; retry with decompiler=\"CFR\" or \"Fallback\"",
+                            err
+                    );
+                }
                 if (isSuccessfulSource(primaryResult) || !allowVineflowerFallback) {
                     return new IsolatedDecompilation(
                             decompiler.getName(),
@@ -159,6 +176,7 @@ final class DecompilerToolSupport {
                 JvmDecompiler vineflower = select(manager, "Vineflower");
                 if (vineflower == null
                         || vineflower.getName().equalsIgnoreCase(decompiler.getName())
+                        || decompilerSizeGuardMessage(vineflower, classInfo) != null
                         || Thread.currentThread().isInterrupted()) {
                     return new IsolatedDecompilation(
                             decompiler.getName(),
@@ -167,7 +185,17 @@ final class DecompilerToolSupport {
                             null
                     );
                 }
-                DecompileResult fallbackResult = runSingleDecompiler(manager, vineflower, workspace, classInfo);
+                DecompileResult fallbackResult;
+                try {
+                    fallbackResult = runSingleDecompiler(manager, vineflower, workspace, classInfo);
+                } catch (VirtualMachineError err) {
+                    return new IsolatedDecompilation(
+                            decompiler.getName(),
+                            decompiler.getVersion(),
+                            primaryResult,
+                            null
+                    );
+                }
                 if (isSuccessfulSource(fallbackResult)) {
                     return new IsolatedDecompilation(
                             vineflower.getName(),
@@ -190,6 +218,28 @@ final class DecompilerToolSupport {
                     ex
             ));
         }
+    }
+
+    private static String decompilerSizeGuardMessage(JvmDecompiler decompiler,
+                                                     JvmClassInfo classInfo) {
+        if (decompiler == null || !"Vineflower".equalsIgnoreCase(decompiler.getName())) {
+            return null;
+        }
+        byte[] bytecode = classInfo.getBytecode();
+        int byteCount = bytecode == null ? 0 : bytecode.length;
+        int cpEntries = 0;
+        try {
+            cpEntries = classInfo.getClassReader().getItemCount();
+        } catch (RuntimeException ignored) {
+            // Fall back to byte size check alone if the reader cannot inspect the pool.
+        }
+        if (byteCount > VINEFLOWER_MAX_BYTECODE_BYTES || cpEntries > VINEFLOWER_MAX_CONSTANT_POOL_ENTRIES) {
+            return "Vineflower was skipped for oversized class " + classInfo.getName()
+                    + " (" + byteCount + " bytes, " + cpEntries
+                    + " constant pool entries) to prevent Worker JVM OOM; "
+                    + "retry with decompiler=\"CFR\" or \"Fallback\"";
+        }
+        return null;
     }
 
     private static DecompileResult runSingleDecompiler(DecompilerManager manager,

@@ -17,6 +17,7 @@ from sessions import (
     PathReservations,
     Session,
     SessionManager,
+    SessionTombstone,
 )
 from worker import (
     WorkerMethodError,
@@ -32,6 +33,31 @@ def _proxy_error(message: str, error_type: str) -> types.CallToolResult:
     return types.CallToolResult(
         content=[types.TextContent(type="text", text=bounded)],
         structuredContent={"error": error_type, "message": bounded},
+        isError=True,
+    )
+
+
+def format_tombstone_error(
+    tombstone: SessionTombstone,
+    error_type: str = "session_crashed",
+) -> types.CallToolResult:
+    """Build a structured diagnostic error when a session's Worker crashed."""
+    details = tombstone.to_public_dict()
+    parts = [f"Recaf session {tombstone.sid} terminated unexpectedly: {tombstone.reason}"]
+    if details["autosave_exists"]:
+        parts.append(f"Previous autosave exists at {details['autosave_path']}.")
+    elif tombstone.dirty:
+        parts.append("Unsaved in-memory changes in that session were lost.")
+    parts.append("Call recaf_open to start a new session.")
+    text = " ".join(parts)[:1000]
+    structured: dict[str, Any] = {
+        "error": error_type,
+        "message": text,
+        **details,
+    }
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text=text)],
+        structuredContent=structured,
         isError=True,
     )
 
@@ -84,7 +110,7 @@ class WorkerToolProxy:
         sessions: SessionManager,
         rpc_client: WorkerRpcClient,
         allowed_names: set[str],
-        abort_session: Callable[[str], Awaitable[None]] | None = None,
+        abort_session: Callable[..., Awaitable[SessionTombstone | None]] | None = None,
         reservations: PathReservations | None = None,
         drain_timeout_sec: float = 30.0,
     ) -> None:
@@ -113,12 +139,20 @@ class WorkerToolProxy:
             return _proxy_error("database is required", "invalid_params")
         session = await self._sessions.get(database)
         if session is None:
+            tombstone = await self._sessions.get_tombstone(database)
+            if tombstone is not None:
+                return format_tombstone_error(tombstone, "session_crashed")
             return _proxy_error("unknown Recaf session", "unknown_database")
         if not self._is_ready(session):
             if not session.closing and (
                 session.state == "dead" or session.process.returncode is not None
             ):
-                await self._abort_unresponsive(session)
+                tombstone = await self._abort_unresponsive(
+                    session,
+                    reason="Worker process exited unexpectedly before tool execution",
+                )
+                if tombstone is not None:
+                    return format_tombstone_error(tombstone, "worker_crashed")
             return _proxy_error("Recaf session is not ready", "session_not_ready")
 
         session.busy_count += 1
@@ -186,10 +220,14 @@ class WorkerToolProxy:
                 return _proxy_error(str(error), error_type)
             return _proxy_error(str(error), "worker_tool_error")
         except WorkerProtocolError as error:
-            await self._abort_unresponsive(session)
+            tombstone = await self._abort_unresponsive(session, reason=str(error))
+            if tombstone is not None:
+                return format_tombstone_error(tombstone, "worker_crashed")
             return _proxy_error(str(error), "worker_protocol_error")
         except WorkerTransportError as error:
-            await self._abort_unresponsive(session)
+            tombstone = await self._abort_unresponsive(session, reason=str(error))
+            if tombstone is not None:
+                return format_tombstone_error(tombstone, "worker_crashed")
             return _proxy_error(str(error), "worker_transport_error")
         except WorkerRpcError as error:
             return _proxy_error(str(error), "worker_error")
@@ -246,11 +284,23 @@ class WorkerToolProxy:
             await anyio.sleep(0.05)
         await self._abort_unresponsive(session)
 
-    async def _abort_unresponsive(self, session: Session) -> None:
+    async def _abort_unresponsive(
+        self,
+        session: Session,
+        *,
+        reason: str = "Worker became unresponsive or exited unexpectedly",
+    ) -> SessionTombstone | None:
         with anyio.CancelScope(shield=True):
             session.state = "dead"
             if self._abort_session is not None:
-                await self._abort_session(session.sid)
+                try:
+                    return await self._abort_session(
+                        session.sid,
+                        crash_reason=reason,
+                    )
+                except TypeError:
+                    await self._abort_session(session.sid)
+        return None
 
     @staticmethod
     def _is_ready(session: Session) -> bool:

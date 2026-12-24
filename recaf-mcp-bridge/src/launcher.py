@@ -28,6 +28,7 @@ from sessions import (
     ReservedPaths,
     Session,
     SessionManager,
+    SessionTombstone,
     new_session_timestamp,
 )
 
@@ -832,14 +833,29 @@ class WorkerLauncher:
                 shutil.rmtree(session_root, ignore_errors=True)
             raise
 
-    async def abort(self, sid: str) -> None:
+    async def abort(
+        self,
+        sid: str,
+        *,
+        crash_reason: str | None = None,
+    ) -> SessionTombstone | None:
         """Force-stop an owned session and release all launch-owned resources."""
         with anyio.CancelScope(shield=True):
             session = await self._sessions.get(sid)
             if session is None:
                 await self._reservations.release(sid)
-                return
+                return None
+            tombstone: SessionTombstone | None = None
             try:
+                if crash_reason is not None:
+                    if session.process.returncode is None:
+                        with anyio.move_on_after(0.3):
+                            await session.process.wait()
+                    tombstone = self._capture_crash_tombstone(
+                        session,
+                        crash_reason,
+                    )
+                    await self._sessions.record_tombstone(tombstone)
                 await self._terminate_worker(
                     session.process,
                     session.worker_pid,
@@ -849,6 +865,45 @@ class WorkerLauncher:
                 await self._sessions.remove(sid)
                 await self._reservations.release(sid)
                 shutil.rmtree(session.session_dir, ignore_errors=True)
+            return tombstone
+
+    @classmethod
+    def _capture_crash_tombstone(
+        cls,
+        session: Session,
+        reason: str,
+    ) -> SessionTombstone:
+        oom = cls._has_memory_failure(session.log_path)
+        log_tail = cls._read_log_tail(
+            session.log_path,
+            session.token,
+            max_lines=20,
+        )
+        exit_code = session.process.returncode
+        summary = reason.replace(session.token, "<redacted>")[:500]
+        if oom:
+            summary = (
+                "Worker JVM exhausted heap memory (OutOfMemoryError). "
+                "Increase RECAF_WORKER_MAX_HEAP_MB or retry with a lighter "
+                "decompiler/scope. "
+                + summary
+            )
+        elif exit_code is not None:
+            summary = (
+                f"Worker process exited unexpectedly (exit code {exit_code}): "
+                + summary
+            )
+        return SessionTombstone(
+            sid=session.sid,
+            input_path=session.input_path,
+            autosave_path=session.autosave_path,
+            exit_code=exit_code,
+            reason=summary[:800],
+            oom_detected=oom,
+            log_tail=log_tail,
+            dirty=session.dirty,
+            died_at=new_session_timestamp(),
+        )
 
     async def _terminate_worker(
         self,
@@ -1025,6 +1080,32 @@ class WorkerLauncher:
         return False
 
     @staticmethod
+    def _read_log_tail(
+        log_path: Path,
+        token: str,
+        *,
+        max_lines: int = 30,
+    ) -> str | None:
+        try:
+            with log_path.open("rb") as log_file:
+                log_file.seek(0, os.SEEK_END)
+                log_file.seek(max(0, log_file.tell() - 16384))
+                data = log_file.read(16384)
+        except OSError:
+            return None
+        decoded = data.decode("utf-8", errors="replace").replace(token, "<redacted>")
+        lines: list[str] = []
+        for raw_line in decoded.splitlines()[-max_lines:]:
+            cleaned = "".join(
+                character
+                if character == "\t" or ord(character) >= 32
+                else "?"
+                for character in raw_line
+            )
+            lines.append(cleaned[:500])
+        return "\n".join(lines) if lines else None
+
+    @staticmethod
     def _diagnostic_error(
         message: str,
         log_path: Path,
@@ -1042,25 +1123,7 @@ class WorkerLauncher:
                 "Increase RECAF_WORKER_MAX_HEAP_MB or reduce RECAF_MAX_SESSIONS. "
                 + message
             )
-        try:
-            with log_path.open("rb") as log_file:
-                log_file.seek(0, os.SEEK_END)
-                log_file.seek(max(0, log_file.tell() - 16384))
-                data = log_file.read(16384)
-        except OSError:
+        tail = WorkerLauncher._read_log_tail(log_path, token, max_lines=30)
+        if not tail:
             return WorkerLaunchError(message)
-        decoded = data.decode("utf-8", errors="replace").replace(token, "<redacted>")
-        lines: list[str] = []
-        for raw_line in decoded.splitlines()[-30:]:
-            cleaned = "".join(
-                character
-                if character == "\t" or ord(character) >= 32
-                else "?"
-                for character in raw_line
-            )
-            lines.append(cleaned[:500])
-        if not lines:
-            return WorkerLaunchError(message)
-        return WorkerLaunchError(
-            message + "\nWorker log tail:\n" + "\n".join(lines)
-        )
+        return WorkerLaunchError(message + "\nWorker log tail:\n" + tail)
