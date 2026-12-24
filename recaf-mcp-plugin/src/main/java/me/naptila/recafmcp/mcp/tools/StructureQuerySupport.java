@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import me.darknet.dex.tree.definitions.instructions.Instruction;
 import me.naptila.recafmcp.mcp.util.ToolArguments;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import software.coley.recaf.services.search.match.AccessFlagMatcher;
@@ -187,7 +188,8 @@ final class StructureQuerySupport {
         schema.addProperty("minProperties", 1);
         schema.addProperty("description", "Class constraints are ANDed. Member arrays require distinct matching "
                 + "members; [] requires none. Names are exact unless regex=true (class name accepts internal a/b/C "
-                + "or dotted a.b.C). Opcodes use native numeric values.");
+                + "or dotted a.b.C). Opcodes use native numeric values (JVM specialized/short/wide opcodes such as "
+                + "ldc_w/ldc2_w, *load_0..3, *store_0..3, goto_w/jsr_w are automatically normalized to ASM canonical opcodes).");
         return schema;
     }
 
@@ -203,7 +205,9 @@ final class StructureQuerySupport {
             JsonObject opcode = integerSchema(0, 255);
             JsonObject opcodes = arraySchema(opcode, MAX_OPCODES);
             opcodes.addProperty("description", "Unordered required native opcodes in this method, including "
-                    + "multiplicity. [] requires no instructions. JVM and DEX numbers differ; choose scope explicitly.");
+                    + "multiplicity. [] requires no instructions. JVM and DEX numbers differ; choose scope explicitly. "
+                    + "JVM specialized/short/wide opcodes (19/20 -> 18 LDC, 26..45 -> 21..25 *LOAD, "
+                    + "59..78 -> 54..58 *STORE, 200/201 -> 167/168 GOTO/JSR) are automatically normalized to ASM opcodes.");
             properties.add("opcodes", opcodes);
         }
         return objectSchema(properties);
@@ -249,15 +253,38 @@ final class StructureQuerySupport {
         return schema;
     }
 
-    private record NativeOpcode(int opcode) implements InsnMatcher {
+    private record NativeOpcode(int opcode, int jvmOpcode) implements InsnMatcher {
+        NativeOpcode(int opcode) {
+            this(opcode, normalizeJvmOpcode(opcode));
+        }
+
         @Override
         public boolean matchesJvm(AbstractInsnNode node) {
-            return node.getOpcode() == opcode;
+            return node.getOpcode() == jvmOpcode;
         }
 
         @Override
         public boolean matchesAndroid(Instruction instruction) {
             return instruction.opcode() == opcode;
+        }
+
+        private static int normalizeJvmOpcode(int raw) {
+            return switch (raw) {
+                case 19, 20 -> Opcodes.LDC; // ldc_w, ldc2_w
+                case 26, 27, 28, 29 -> Opcodes.ILOAD; // iload_0..3
+                case 30, 31, 32, 33 -> Opcodes.LLOAD; // lload_0..3
+                case 34, 35, 36, 37 -> Opcodes.FLOAD; // fload_0..3
+                case 38, 39, 40, 41 -> Opcodes.DLOAD; // dload_0..3
+                case 42, 43, 44, 45 -> Opcodes.ALOAD; // aload_0..3
+                case 59, 60, 61, 62 -> Opcodes.ISTORE; // istore_0..3
+                case 63, 64, 65, 66 -> Opcodes.LSTORE; // lstore_0..3
+                case 67, 68, 69, 70 -> Opcodes.FSTORE; // fstore_0..3
+                case 71, 72, 73, 74 -> Opcodes.DSTORE; // dstore_0..3
+                case 75, 76, 77, 78 -> Opcodes.ASTORE; // astore_0..3
+                case 200 -> Opcodes.GOTO; // goto_w
+                case 201 -> Opcodes.JSR; // jsr_w
+                default -> raw;
+            };
         }
     }
 }

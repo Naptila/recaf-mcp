@@ -85,7 +85,7 @@ public final class SearchNumbersTool implements McpTool {
             .thenComparing(NumberHit::memberName, Comparator.nullsFirst(String::compareTo))
             .thenComparing(NumberHit::descriptor, Comparator.nullsFirst(String::compareTo))
             .thenComparing(NumberHit::instructionIndex, Comparator.nullsFirst(Integer::compareTo))
-            .thenComparing(hit -> NumberUtil.toString(hit.value()));
+            .thenComparing(hit -> formatValueText(hit.value()));
 
     private final BooleanSupplier hasWorkspace;
     private final Supplier<Workspace> workspaceSupplier;
@@ -301,19 +301,38 @@ public final class SearchNumbersTool implements McpTool {
         return switch (request.match()) {
             case "equal" -> provider.newEqualsPredicate(request.value());
             case "not" -> provider.newNotEqualsPredicate(request.value());
-            case "gt" -> provider.newGreaterThanPredicate(request.value());
-            case "gte" -> provider.newGreaterThanOrEqualPredicate(request.value());
-            case "lt" -> provider.newLessThanPredicate(request.value());
-            case "lte" -> provider.newLessThanOrEqualPredicate(request.value());
-            case "range" -> provider.newRangePredicate(
+            case "gt" -> excludeNaN(provider.newGreaterThanPredicate(request.value()));
+            case "gte" -> excludeNaN(provider.newGreaterThanOrEqualPredicate(request.value()));
+            case "lt" -> excludeNaN(provider.newLessThanPredicate(request.value()));
+            case "lte" -> excludeNaN(provider.newLessThanOrEqualPredicate(request.value()));
+            case "range" -> excludeNaN(provider.newRangePredicate(
                     request.min(),
                     request.max(),
                     request.minInclusive(),
                     request.maxInclusive()
-            );
+            ));
             case "any_of" -> provider.newAnyOfPredicate(request.values());
             default -> throw new IllegalArgumentException("unsupported match mode: " + request.match());
         };
+    }
+
+    private static NumberPredicate excludeNaN(NumberPredicate delegate) {
+        return new NumberPredicate(
+                delegate.getId(),
+                candidate -> !isNaN(candidate) && delegate.match(candidate)
+        );
+    }
+
+    private static boolean isNaN(Number number) {
+        return (number instanceof Double d && d.isNaN())
+                || (number instanceof Float f && f.isNaN());
+    }
+
+    private static String formatValueText(Number value) {
+        if (value instanceof Float f && !Float.isFinite(f)) {
+            return Float.toString(f);
+        }
+        return NumberUtil.toString(value);
     }
 
     private static Request parseRequest(JsonObject arguments) {
@@ -348,6 +367,9 @@ public final class SearchNumbersTool implements McpTool {
             if (value != null || !values.isEmpty()) {
                 throw new IllegalArgumentException("match=\"range\" cannot be combined with value or values");
             }
+            if (isNaN(min) || isNaN(max)) {
+                throw new IllegalArgumentException("NaN cannot be used as a min/max bound for match=\"range\"");
+            }
             if (NumberUtil.cmp(min, max) > 0) {
                 throw new IllegalArgumentException("min must be less than or equal to max");
             }
@@ -364,6 +386,9 @@ public final class SearchNumbersTool implements McpTool {
             }
             if (min != null || max != null || !values.isEmpty()) {
                 throw new IllegalArgumentException("single-value match modes cannot be combined with min, max, or values");
+            }
+            if (isNaN(value) && ("gt".equals(match) || "gte".equals(match) || "lt".equals(match) || "lte".equals(match))) {
+                throw new IllegalArgumentException("NaN cannot be used as a threshold for ordered comparison match=\"" + match + "\"");
             }
         }
 
@@ -533,7 +558,7 @@ public final class SearchNumbersTool implements McpTool {
             result.addProperty("value_type", "int");
             result.addProperty("hex", "0x" + Integer.toHexString(i));
         }
-        result.addProperty("value_text", NumberUtil.toString(value));
+        result.addProperty("value_text", formatValueText(value));
         return result;
     }
 
@@ -553,7 +578,8 @@ public final class SearchNumbersTool implements McpTool {
         value.addProperty("maxLength", MAX_LITERAL_LENGTH);
         value.addProperty(
                 "description",
-                "Numeric literal for equal/not/gt/gte/lt/lte (e.g. 42, -1, 0x7f0b0042, 100L, 3.14f, NaN)."
+                "Numeric literal for equal/not/gt/gte/lt/lte (e.g. 42, -1, 0x7f0b0042, 100L, 3.14f, NaN). "
+                        + "Ordered comparisons (gt/gte/lt/lte/range) reject NaN thresholds and exclude NaN constants per IEEE-754."
         );
         properties.add("value", value);
 
