@@ -400,7 +400,9 @@ member_name?, descriptor?, comment?, filter?, scope="auto", dex_name?,
 resource?, include_embedded=false, offset=0, limit=50)` lists, reads, sets, or
 deletes Recaf comments on classes, fields, or methods via `CommentManager`.
 Comments set here integrate with Recaf's `DecompilerManager` filters and clear
-cached decompilations for the target class.
+cached decompilations for the target class; comments attached to an inner class
+(`A$B`) appear when decompiling `A$B` directly rather than when inlined into
+its outer class (`A`).
 
 `search_instructions(database, text, regex=false, filter?, scope="jvm",
 dex_name?, offset=0, limit=10)` searches instructions without decompiling

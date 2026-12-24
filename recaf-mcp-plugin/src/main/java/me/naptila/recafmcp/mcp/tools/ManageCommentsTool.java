@@ -88,7 +88,8 @@ public final class ManageCommentsTool implements McpTool {
     @Override
     public String description() {
         return "List, get, set, or delete Recaf comments on classes, fields, or methods "
-                + "(comments also integrate with decompiled output).";
+                + "(comments integrate with decompiled output; comments on inner classes A$B "
+                + "appear when decompiling A$B directly rather than the outer class A).";
     }
 
     @Override
@@ -181,8 +182,8 @@ public final class ManageCommentsTool implements McpTool {
 
         return switch (request.action()) {
             case "get" -> executeGet(workspace, entry, classPath, field, method);
-            case "set" -> executeSet(workspace, bundle, entry, classPath, field, method, request.comment());
-            case "delete" -> executeDelete(workspace, bundle, entry, classPath, field, method);
+            case "set" -> executeSet(workspace, entry, classPath, field, method, request.comment());
+            case "delete" -> executeDelete(workspace, entry, classPath, field, method);
             default -> throw new IllegalArgumentException("unsupported action: " + request.action());
         };
     }
@@ -318,7 +319,6 @@ public final class ManageCommentsTool implements McpTool {
     }
 
     private JsonObject executeSet(Workspace workspace,
-                                  ClassBundle<? extends ClassInfo> bundle,
                                   ClassToolSupport.Entry entry,
                                   ClassPathNode classPath,
                                   FieldMember field,
@@ -337,7 +337,7 @@ public final class ManageCommentsTool implements McpTool {
             previous = classComments.getClassComment();
             classComments.setClassComment(comment);
         }
-        invalidateDecompileCache(bundle, entry);
+        CachedDecompileProperty.remove(entry.classInfo());
         JsonObject structured = targetMetadata("set", entry, field, method);
         structured.addProperty("comment", comment);
         addNullable(structured, "previous_comment", previous);
@@ -345,7 +345,6 @@ public final class ManageCommentsTool implements McpTool {
     }
 
     private JsonObject executeDelete(Workspace workspace,
-                                     ClassBundle<? extends ClassInfo> bundle,
                                      ClassToolSupport.Entry entry,
                                      ClassPathNode classPath,
                                      FieldMember field,
@@ -366,12 +365,12 @@ public final class ManageCommentsTool implements McpTool {
                 previous = classComments.getClassComment();
                 classComments.setClassComment(null);
             }
-            if (!classComments.hasComments()) {
-                workspaceComments.deleteClassComments(classPath);
-            }
+            // Keep the empty ClassComments entry attached rather than calling deleteClassComments:
+            // Recaf's DelegatingWorkspaceComments.deleteClassComments removes from its backing map
+            // without evicting its own wrapper map, which would orphan subsequent set() calls.
         }
         if (previous != null) {
-            invalidateDecompileCache(bundle, entry);
+            CachedDecompileProperty.remove(entry.classInfo());
         }
         JsonObject structured = targetMetadata("delete", entry, field, method);
         structured.addProperty("deleted", previous != null);
@@ -380,19 +379,6 @@ public final class ManageCommentsTool implements McpTool {
                 previous != null ? "deleted comment on target" : "no comment existed on target",
                 structured
         );
-    }
-
-    private static void invalidateDecompileCache(ClassBundle<? extends ClassInfo> bundle,
-                                                 ClassToolSupport.Entry entry) {
-        CachedDecompileProperty.remove(entry.classInfo());
-        String className = entry.className();
-        int dollar = className.indexOf('$');
-        if (dollar > 0 && bundle != null) {
-            ClassInfo outer = bundle.get(className.substring(0, dollar));
-            if (outer != null) {
-                CachedDecompileProperty.remove(outer);
-            }
-        }
     }
 
     private static JsonObject targetMetadata(String action,
@@ -555,7 +541,8 @@ public final class ManageCommentsTool implements McpTool {
         className.addProperty("maxLength", 1_000);
         className.addProperty(
                 "description",
-                "Target class name (internal a/b/C or dotted a.b.C); required for get/set/delete."
+                "Target class name (internal a/b/C or dotted a.b.C); required for get/set/delete. "
+                        + "Comments on inner classes (A$B) appear when decompiling A$B directly."
         );
         properties.add("class_name", className);
 

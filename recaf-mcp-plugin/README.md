@@ -139,7 +139,9 @@ never defines the Bridge-owned `database` property.
   workspace without mutating the primary archive (closing detached resources).
 - `manage_comments`: lists, gets, sets, or deletes class/field/method comments
   through Recaf's `CommentManager` (invalidating `CachedDecompileProperty` so
-  comments immediately appear via `DecompilerManager` filters).
+  comments immediately appear via `DecompilerManager` filters; comments on
+  inner classes `A$B` appear when decompiling `A$B` directly rather than outer
+  class `A`).
 - `list_classes`: sorted JVM and/or Android names across primary or embedded
   resources (`resource`, `include_embedded`), 20-entry default pages capped at
   500, plus scope/embedded hints when `scope` is omitted.
