@@ -89,7 +89,8 @@ public final class ManageCommentsTool implements McpTool {
     public String description() {
         return "List, get, set, or delete Recaf comments on classes, fields, or methods "
                 + "(comments integrate with decompiled output; comments on inner classes A$B "
-                + "appear when decompiling A$B directly rather than the outer class A).";
+                + "appear when decompiling A$B directly rather than the outer class A; "
+                + "comments are session-scoped in-memory metadata and are not written into recaf_save archives).";
     }
 
     @Override

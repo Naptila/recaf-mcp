@@ -402,7 +402,8 @@ deletes Recaf comments on classes, fields, or methods via `CommentManager`.
 Comments set here integrate with Recaf's `DecompilerManager` filters and clear
 cached decompilations for the target class; comments attached to an inner class
 (`A$B`) appear when decompiling `A$B` directly rather than when inlined into
-its outer class (`A`).
+its outer class (`A`). Comments are session-scoped in-memory metadata and are
+not persisted into JAR/APK archives written by `recaf_save`.
 
 `search_instructions(database, text, regex=false, filter?, scope="jvm",
 dex_name?, offset=0, limit=10)` searches instructions without decompiling
@@ -583,8 +584,10 @@ and nested `regex=true` enables partial Java regex. Constraints are ANDed.
 Member and opcode arrays are unordered requirements with distinct assignments,
 so repeated opcodes require separate instructions. An empty list requires no
 members/instructions; omitted lists impose no constraint. Opcode integers are
-native to the selected VM, for example DEX `[26,14]` versus JVM `[18,177]` for
-string-load/return patterns. Access masks range from 0 to 65535 and required
+native to the selected VM (for JVM, specialized/short/wide opcodes such as
+`ldc_w`/`ldc2_w`, `*load_0..3`, `*store_0..3`, and `goto_w`/`jsr_w` are
+automatically normalized to ASM canonical opcodes), for example DEX `[26,14]`
+versus JVM `[18,177]` for string-load/return patterns. Access masks range from 0 to 65535 and required
 and forbidden bits cannot overlap. Queries allow eight fields, eight methods,
 and 32 opcodes per method. Results use stable class/domain/DEX ordering,
 preserve `class_scope`/`dex_name`, and return up to 200 hits per page with a

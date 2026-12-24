@@ -226,10 +226,10 @@ APK/DEX workspaces, `"jvm"` otherwise).
 
 | Tool | Purpose | Key options / output |
 | --- | --- | --- |
-| `workspace_info` | Summarize loaded resources | JVM/Android/file counts, `patched_class_count`, per-DEX `android_bundles`, `supporting_resources`, and `embedded_resources` |
+| `workspace_info` | Summarize loaded resources | JVM/Android/file counts, `patched_class_count` (classes auto-repaired on import, not manual edits), per-DEX `android_bundles`, `supporting_resources`, and `embedded_resources` |
 | `analyze_workspace` | Run Recaf workspace triage | Entry points (JVM/Android/Minecraft), anti-reversal (`illegal_name`, `patched_on_import`, optional `transformer_impact`), Android permissions, file hashes, and JAR/APK v1 (`META-INF`) signing certificates |
 | `manage_supporting_resources` | Attach/detach supporting libraries | `list`/`add`/`remove` external JAR/APK/DEX/JMOD/class libraries on the open workspace to improve decompilation, inheritance, call graphs, and `patch_class` |
-| `manage_comments` | Manage class/member comments | `list`/`get`/`set`/`delete` Recaf comments on classes, fields, or methods (injected into decompiled output; decompile inner classes `A$B` directly to see their comments) |
+| `manage_comments` | Manage class/member comments | `list`/`get`/`set`/`delete` Recaf comments on classes, fields, or methods (session-scoped in-memory metadata, not saved into JAR/APK archives; decompile inner classes `A$B` directly to see their comments) |
 | `list_classes` | List internal class names | `scope`, `dex_name`, `resource`, `include_embedded`, `filter`, scope hints |
 | `list_files` | List non-class archive entries | `resource`, `include_embedded`, sizes, kinds (`text`, `android_binary_xml`, `android_arsc`, ...) |
 | `read_file` | Read an archive entry | `auto`/`text`/`base64` (including decoded `resources.arsc` & raw bytes of multi-level nested JARs), `resource`, dual hashes, `if_sha256` |

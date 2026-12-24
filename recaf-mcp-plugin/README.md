@@ -124,7 +124,8 @@ The catalog order and base schemas are fixed for a plugin build. The plugin
 never defines the Bridge-owned `database` property.
 
 - `workspace_info`: bounded primary/supporting resource summary including
-  `patched_class_count`, `supporting_resources`, per-DEX `android_bundles`
+  `patched_class_count` (classes automatically repaired on import, not manual
+  in-session edits), `supporting_resources`, per-DEX `android_bundles`
   (`dex_name`, `class_count`, `dex_version`, `dirty_count`) and nested
   `embedded_resources`.
 - `analyze_workspace`: runs Recaf's `EntryAnalysisService`,
@@ -141,7 +142,8 @@ never defines the Bridge-owned `database` property.
   through Recaf's `CommentManager` (invalidating `CachedDecompileProperty` so
   comments immediately appear via `DecompilerManager` filters; comments on
   inner classes `A$B` appear when decompiling `A$B` directly rather than outer
-  class `A`).
+  class `A`; comments are session-scoped in-memory metadata and are not written
+  into `recaf_save` archives).
 - `list_classes`: sorted JVM and/or Android names across primary or embedded
   resources (`resource`, `include_embedded`), 20-entry default pages capped at
   500, plus scope/embedded hints when `scope` is omitted.
@@ -263,8 +265,11 @@ never defines the Bridge-owned `database` property.
   transformers `constant_arg_cloning` and `zkm_decryption_cleanup` are rejected
   when `class_prefix` is set; mapping-producing transformers collect mappings
   only for matching classes while updating caller references across the
-  workspace), the live class bytes are rechecked before commit, and failed
-  plans/dry runs leave them untouched.
+  workspace), the live class bytes are rechecked before commit, single-class
+  `ClassNode -> byte[]` serialization failures (e.g. constant-pool overflow)
+  are skipped and recorded in `failures` / `skipped_faulty_class_count` while
+  retaining original bytecode so remaining classes complete, and hard
+  transformer failures or dry runs leave live classes untouched.
   Exact aliases and option bounds are in the Bridge README.
 - `search_structure`: native Recaf `ClassQuery` matching across JVM/Android
   primary classes. The required `query` combines class names/access masks and

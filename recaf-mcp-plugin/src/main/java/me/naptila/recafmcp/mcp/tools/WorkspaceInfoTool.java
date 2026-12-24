@@ -49,7 +49,9 @@ public final class WorkspaceInfoTool implements McpTool {
 
     @Override
     public String description() {
-        return "Summarize the open Recaf workspace, including Android DEX bundles and embedded JARs.";
+        return "Summarize the open Recaf workspace, including Android DEX bundles, embedded JARs, "
+                + "supporting resources, and patched_class_count (classes auto-repaired during import, "
+                + "not manual in-session edits).";
     }
 
     @Override

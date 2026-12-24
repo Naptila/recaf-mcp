@@ -188,10 +188,10 @@ Windows 包管理器生成的 `java` 垫片（Scoop、Chocolatey、mise、jabba 
 
 | 工具 | 用途 | 关键选项 / 输出 |
 | --- | --- | --- |
-| `workspace_info` | 汇总工作区资源 | JVM/Android/文件计数、`patched_class_count`、逐 DEX 明细 `android_bundles`、`supporting_resources` 与内嵌归档 `embedded_resources` |
+| `workspace_info` | 汇总工作区资源 | JVM/Android/文件计数、`patched_class_count`（导入时自动修补的类数，非手工补丁数）、逐 DEX 明细 `android_bundles`、`supporting_resources` 与内嵌归档 `embedded_resources` |
 | `analyze_workspace` | 执行工作区侦察分析 | 入口点发现（JVM/Android/Minecraft）、反逆向指标（非法命名、导入修复类、可选 `transformer_impact`）、Android 权限与等级、文件多算法哈希、JAR/APK v1（`META-INF`）签名证书 |
 | `manage_supporting_resources` | 管理附加支持库 | `list`/`add`/`remove` 外部 JAR/APK/DEX/JMOD/class 依赖库，增强反编译类型推导、继承图、调用图与 `patch_class` |
-| `manage_comments` | 管理工作区注释 | `list`/`get`/`set`/`delete` 类、字段或方法注释（融入反编译结果；内部类 `A$B` 的注释需直接反编译该内部类查看） |
+| `manage_comments` | 管理工作区注释 | `list`/`get`/`set`/`delete` 类、字段或方法注释（会话内存元数据，不会写入 `recaf_save` 导出的 JAR/APK 归档；内部类 `A$B` 注释需直接反编译该内部类查看） |
 | `list_classes` | 列出内部类名 | 支持 `scope`、`dex_name`、`resource`、`include_embedded`、`filter` 与作用域提示 |
 | `list_files` | 列出非 class 归档条目 | 支持 `resource`、`include_embedded`、字节大小、类型（`android_binary_xml`、`android_arsc` 等）与字符集 |
 | `read_file` | 读取归档内单个文件 | 支持 `auto`/`text`/`base64`（含解码 `resources.arsc` 及读取多层嵌套内嵌 JAR 原始字节）、`resource`、双哈希与 `if_sha256` |
