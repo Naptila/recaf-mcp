@@ -389,12 +389,24 @@ public final class ClassHierarchyTool implements McpTool {
     private static String resolveTargetName(Workspace workspace,
                                             InheritanceGraph graph,
                                             String rawName) {
-        if (graph.getVertex(rawName) != null || workspace.findClass(rawName) != null) {
-            return rawName;
+        var exactNode = workspace.findClass(rawName);
+        if (exactNode != null && exactNode.getValue() != null) {
+            return exactNode.getValue().getName();
         }
         String normalized = ClassToolSupport.normalizeClassNameInput(rawName);
-        if (graph.getVertex(normalized) != null || workspace.findClass(normalized) != null) {
-            return normalized;
+        InheritanceVertex normVertex = graph.getVertex(normalized);
+        if (normVertex != null && normVertex.getName() != null && !normVertex.getName().isBlank()) {
+            return normVertex.getName();
+        }
+        var normNode = workspace.findClass(normalized);
+        if (normNode != null && normNode.getValue() != null) {
+            return normNode.getValue().getName();
+        }
+        if (!normalized.equals(rawName)) {
+            InheritanceVertex rawVertex = graph.getVertex(rawName);
+            if (rawVertex != null && rawVertex.getName() != null && !rawVertex.getName().isBlank()) {
+                return rawVertex.getName();
+            }
         }
         return normalized;
     }

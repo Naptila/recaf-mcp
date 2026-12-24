@@ -277,6 +277,10 @@ APK/DEX workspaces, `"jvm"` otherwise).
   `source_name_restoration`, `enum_name_restoration`,
   `kotlin_name_restoration`), and obfuscator-specific transforms
   (`dasho_opaque_seed_folding`, `zkm_decryption_cleanup`).
+  Whole-workspace cross-class transformers (`constant_arg_cloning`,
+  `zkm_decryption_cleanup`) cannot be combined with `class_prefix`;
+  mapping-producing transformers collect mappings only for matching classes
+  while updating caller references across the workspace.
   See [recaf-mcp-bridge/README.md](recaf-mcp-bridge/README.md) for per-alias
   options and multi-phase plan syntax.
 - **Dalvik Jasm patching (`get_method_assembly` / `patch_instructions`):** Jasm

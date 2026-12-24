@@ -237,7 +237,9 @@ Windows 包管理器生成的 `java` 垫片（Scoop、Chocolatey、mise、jabba 
   `cycle_class_removal`，命名恢复转换器（`illegal_name_mapping`、
   `source_name_restoration`、`enum_name_restoration`、
   `kotlin_name_restoration`）以及特定混淆器转换器（`dasho_opaque_seed_folding`、
-  `zkm_decryption_cleanup`）。参数范围与多阶段配置详见
+  `zkm_decryption_cleanup`）。全工作区跨类转换器（`constant_arg_cloning`、
+  `zkm_decryption_cleanup`）不可与 `class_prefix` 组合使用；命名恢复类转换器配合
+  `class_prefix` 时仅对匹配前缀的类收集映射，并自动同步更新全工作区内的调用方引用。参数范围与多阶段配置详见
   [recaf-mcp-bridge/README.md](recaf-mcp-bridge/README.md)。
 - **Dalvik Jasm 补丁（`get_method_assembly` / `patch_instructions`）：** Jasm 3.2
   会根据指令自动计算 Dalvik 寄存器帧大小，同时支持 `p0`/`this` 参数别名与物理

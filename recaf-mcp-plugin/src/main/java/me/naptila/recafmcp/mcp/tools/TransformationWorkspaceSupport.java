@@ -49,6 +49,32 @@ final class TransformationWorkspaceSupport implements AutoCloseable {
         return snapshots.values().stream().anyMatch(snapshot -> snapshot.copy() == bundle);
     }
 
+    Map<JvmClassBundle, Map<String, byte[]>> captureCurrentBytes() {
+        Map<JvmClassBundle, Map<String, byte[]>> state = new IdentityHashMap<>();
+        snapshots.forEach((live, snapshot) -> {
+            Map<String, byte[]> bundleBytes = new TreeMap<>();
+            for (JvmClassInfo info : snapshot.copy().values()) {
+                bundleBytes.put(info.getName(), info.getBytecode());
+            }
+            state.put(snapshot.copy(), bundleBytes);
+        });
+        return state;
+    }
+
+    TreeSet<String> changedSince(Map<JvmClassBundle, Map<String, byte[]>> baseline) {
+        TreeSet<String> changed = new TreeSet<>();
+        snapshots.forEach((live, snapshot) -> {
+            Map<String, byte[]> prior = baseline.get(snapshot.copy());
+            for (JvmClassInfo info : snapshot.copy().values()) {
+                byte[] prev = prior == null ? null : prior.get(info.getName());
+                if (prev != info.getBytecode() && !Arrays.equals(prev, info.getBytecode())) {
+                    changed.add(info.getName());
+                }
+            }
+        });
+        return changed;
+    }
+
     private WorkspaceResource copy(WorkspaceResource source, boolean primary) {
         ToolCancellation.check();
         JvmClassBundle base = copyBundle(source.getJvmClassBundle(), new BasicJvmClassBundle(), primary);

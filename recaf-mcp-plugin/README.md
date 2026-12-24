@@ -253,13 +253,18 @@ never defines the Bridge-owned `database` property.
   `AggregateMappingManager`, original class names, and JAR manifest/service
   entries, and results report `selected_jvm_class_count`,
   `skipped_android_class_count`, `direct_modified_class_count`,
-  `mapping_driven_class_count`, and per-phase `mapping_counts`.
+  `mapping_driven_class_count`, and per-phase `direct_modified_class_count`,
+  `mapping_driven_class_count`, and `mapping_counts`.
   The existing four conservative metadata defaults are unchanged. All phases
   run on detached JVM class bundles (including multi-release bundles), capped
   at 256 MiB of snapshot class bytes including supporting resources. Nested
   archives and libraries resolve types but are excluded from transformation.
-  `class_prefix` constrains committed changes, the live class bytes are
-  rechecked before commit, and failed plans/dry runs leave them untouched.
+  `class_prefix` constrains direct bytecode changes (whole-workspace cross-class
+  transformers `constant_arg_cloning` and `zkm_decryption_cleanup` are rejected
+  when `class_prefix` is set; mapping-producing transformers collect mappings
+  only for matching classes while updating caller references across the
+  workspace), the live class bytes are rechecked before commit, and failed
+  plans/dry runs leave them untouched.
   Exact aliases and option bounds are in the Bridge README.
 - `search_structure`: native Recaf `ClassQuery` matching across JVM/Android
   primary classes. The required `query` combines class names/access masks and

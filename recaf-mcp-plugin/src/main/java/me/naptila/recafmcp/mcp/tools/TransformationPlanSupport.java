@@ -26,6 +26,10 @@ import java.util.Set;
 /** Allowlisted, typed per-run parameters and ordered phase contracts. */
 final class TransformationPlanSupport {
     private static final int MAX_PHASES = 8;
+    static final Set<String> WHOLE_WORKSPACE_TRANSFORMERS = Set.of(
+            "constant_arg_cloning",
+            "zkm_decryption_cleanup"
+    );
     private static final List<Option> OPTIONS = List.of(
             integer("long_annotations", "max_length", LongAnnotationRemovingTransformer.KEY_MAX_LENGTH, 150, 1, 10000),
             integer("long_exceptions", "max_length", LongExceptionRemovingTransformer.KEY_MAX_LENGTH, 150, 1, 10000),
@@ -70,6 +74,25 @@ final class TransformationPlanSupport {
             phases.add(phase(id, phase));
         }
         return List.copyOf(phases);
+    }
+
+    static void validateClassPrefixCompatibility(String classPrefix, List<Phase> phases) {
+        if (classPrefix == null) {
+            return;
+        }
+        List<String> incompatible = phases.stream()
+                .flatMap(phase -> phase.transformers().stream())
+                .filter(WHOLE_WORKSPACE_TRANSFORMERS::contains)
+                .distinct()
+                .sorted()
+                .toList();
+        if (!incompatible.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "class_prefix cannot be combined with whole-workspace cross-class transformer(s): "
+                            + String.join(", ", incompatible)
+                            + "; omit class_prefix to run across all primary JVM classes"
+            );
+        }
     }
 
     private static Phase phase(String id, JsonObject arguments) {

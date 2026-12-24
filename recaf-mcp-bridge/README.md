@@ -622,8 +622,13 @@ aliases. Omitting `transformers` selects the conservative
 `MANIFEST.MF` / `META-INF/services/*` entries. Results report
 `selected_jvm_class_count`, `skipped_android_class_count`,
 `direct_modified_class_count`, `mapping_driven_class_count`, and per-phase
+`direct_modified_class_count`, `mapping_driven_class_count`, and
 `mapping_counts`. Processing is restricted to primary JVM bundles,
-including multi-release bundles, and can be narrowed by internal-name prefix.
+including multi-release bundles, and can be narrowed by internal-name prefix
+(`class_prefix` cannot be combined with whole-workspace cross-class transformers
+`constant_arg_cloning` or `zkm_decryption_cleanup`; mapping-producing
+transformers collect mappings only for matching classes while updating caller
+references across the workspace).
 Nested archives and supporting libraries resolve types but are excluded from
 transformation. Native dependencies are included by Recaf. All phases run on
 a detached snapshot capped at 256 MiB of JVM class bytes including libraries.

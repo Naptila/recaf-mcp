@@ -180,10 +180,23 @@ public final class TransformWorkspaceTool implements McpTool {
             TransformationPlan plan = new TransformationPlan(request.phases().stream().map(phase ->
                     new TransformationPhase(phase.id(), phase.maxPasses(),
                             phase.transformers().stream().map(ALLOWED::get).toList(), phase.parameters())).toList());
+            List<Map<software.coley.recaf.workspace.model.bundle.JvmClassBundle, Map<String, byte[]>>> phaseStartBytes = new ArrayList<>();
+            Map<String, Set<String>> phaseObservedChanges = new LinkedHashMap<>();
+            List<String> startedPhaseIds = new ArrayList<>();
             TransformationFeedback feedback = new TransformationFeedback() {
                 @Override
                 public boolean hasRequestedCancellation() {
                     return ToolCancellation.requested();
+                }
+
+                @Override
+                public void onPhaseStart(TransformationPhase phase, int phaseIndex, int totalPhases) {
+                    if (!startedPhaseIds.isEmpty() && !phaseStartBytes.isEmpty()) {
+                        String previousId = startedPhaseIds.getLast();
+                        phaseObservedChanges.put(previousId, snapshot.changedSince(phaseStartBytes.getLast()));
+                    }
+                    startedPhaseIds.add(phase.id());
+                    phaseStartBytes.add(snapshot.captureCurrentBytes());
                 }
 
                 @Override
@@ -201,20 +214,24 @@ public final class TransformWorkspaceTool implements McpTool {
             Set<String> plannedModified = new java.util.TreeSet<>();
             Set<String> plannedRemoved = new java.util.TreeSet<>();
             List<TransformFailure> failures = new ArrayList<>();
-            List<PhaseSummary> phases = new ArrayList<>();
             int selectedJvmClasses = countSelectedJvmClasses(workspace.getPrimaryResource(), request.classPrefix());
             int skippedAndroidClasses = countAndroidClasses(workspace.getPrimaryResource());
             AggregatedMappings combinedMappings = new AggregatedMappings(workspace);
+            Map<String, Set<String>> phaseDirectNames = new LinkedHashMap<>();
+            Map<String, Map<String, String>> phaseReverseRenames = new LinkedHashMap<>();
+            Map<String, MappingCounts> phaseMappingMap = new LinkedHashMap<>();
             for (var phase : result.phaseResults()) {
                 JvmTransformResult output = phase.result();
-                int modifiedCount = 0;
-                int removedCount = 0;
+                Set<String> directInPhase = new java.util.TreeSet<>();
+                Map<String, String> reverseRenamesInPhase = new LinkedHashMap<>();
                 MappingCounts phaseMappingCounts = MappingCounts.EMPTY;
                 if (output != null) {
-                    output.getTransformedClasses().keySet().forEach(path -> plannedModified.add(path.getValue().getName()));
+                    output.getTransformedClasses().keySet().forEach(path -> {
+                        String name = path.getValue().getName();
+                        plannedModified.add(name);
+                        directInPhase.add(name);
+                    });
                     output.getClassesToRemove().forEach(path -> plannedRemoved.add(path.getValue().getName()));
-                    modifiedCount = output.getTransformedClasses().size();
-                    removedCount = output.getClassesToRemove().size();
                     output.getModifiedClassesPerTransformer().forEach((type, paths) -> {
                         Set<String> names = modifiedByTransformer.computeIfAbsent(alias(type), ignored -> new java.util.TreeSet<>());
                         paths.forEach(path -> names.add(path.getValue().getName()));
@@ -224,6 +241,11 @@ public final class TransformWorkspaceTool implements McpTool {
                     IntermediateMappings phaseMappings = output.getMappingsToApply();
                     if (phaseMappings != null && !phaseMappings.isEmpty()) {
                         phaseMappingCounts = countMappings(phaseMappings);
+                        phaseMappings.getClasses().forEach((oldName, mapping) -> {
+                            if (mapping != null && mapping.getNewName() != null && !oldName.equals(mapping.getNewName())) {
+                                reverseRenamesInPhase.put(mapping.getNewName(), oldName);
+                            }
+                        });
                         combinedMappings.update(phaseMappings);
                     }
                 }
@@ -231,8 +253,9 @@ public final class TransformWorkspaceTool implements McpTool {
                         && (output == null || output.getTransformerFailures().isEmpty())) {
                     failures.add(new TransformFailure(null, "phase:" + phase.phase().id(), phase.status().name()));
                 }
-                phases.add(new PhaseSummary(phase.phase().id(), phase.status().name().toLowerCase(java.util.Locale.ROOT),
-                        phase.passes(), modifiedCount, removedCount, phaseMappingCounts));
+                phaseDirectNames.put(phase.phase().id(), directInPhase);
+                phaseReverseRenames.put(phase.phase().id(), reverseRenamesInPhase);
+                phaseMappingMap.put(phase.phase().id(), phaseMappingCounts);
             }
             failures.sort(Comparator.comparing(TransformFailure::className, Comparator.nullsFirst(String::compareTo))
                     .thenComparing(TransformFailure::transformer));
@@ -240,9 +263,11 @@ public final class TransformWorkspaceTool implements McpTool {
             modifiedByTransformer.forEach((alias, names) -> modifications.put(alias, names.size()));
             boolean hasMappings = !combinedMappings.isEmpty();
             Map<String, String> jvmRenames = new LinkedHashMap<>();
+            Map<String, String> reverseJvmRenames = new LinkedHashMap<>();
             combinedMappings.getClasses().forEach((oldName, mapping) -> {
                 if (mapping != null && mapping.getNewName() != null && !oldName.equals(mapping.getNewName())) {
                     jvmRenames.put(oldName, mapping.getNewName());
+                    reverseJvmRenames.put(mapping.getNewName(), oldName);
                 }
             });
             MappingCounts mappingCounts = countMappings(combinedMappings);
@@ -255,16 +280,14 @@ public final class TransformWorkspaceTool implements McpTool {
             if (complete) {
                 // Only the final phase remains unapplied; earlier phases modified the isolated snapshot.
                 result.apply();
+                if (!startedPhaseIds.isEmpty() && !phaseStartBytes.isEmpty()) {
+                    String lastId = startedPhaseIds.getLast();
+                    phaseObservedChanges.put(lastId, snapshot.changedSince(phaseStartBytes.getLast()));
+                }
                 modified = snapshot.modifiedClasses(request.classPrefix(), hasMappings);
                 removed = snapshot.removedClasses(request.classPrefix(), hasMappings, jvmRenames);
                 if (hasMappings) {
-                    int extraFromMappings = 0;
-                    for (String name : modified) {
-                        if (!plannedModified.contains(name)) {
-                            extraFromMappings++;
-                        }
-                    }
-                    mappingDrivenCount = extraFromMappings;
+                    mappingDrivenCount = countMappingDriven(modified, plannedModified, reverseJvmRenames);
                 }
                 if (!request.dryRun()) {
                     snapshot.commit(request.classPrefix(), hasMappings, jvmRenames);
@@ -281,10 +304,57 @@ public final class TransformWorkspaceTool implements McpTool {
                     );
                 }
             }
+            List<PhaseSummary> phases = new ArrayList<>();
+            for (var phase : result.phaseResults()) {
+                String phaseId = phase.phase().id();
+                JvmTransformResult output = phase.result();
+                Set<String> directInPhase = phaseDirectNames.getOrDefault(phaseId, Set.of());
+                MappingCounts phaseMappingCounts = phaseMappingMap.getOrDefault(phaseId, MappingCounts.EMPTY);
+                int directCount = directInPhase.size();
+                int removedCount = output == null ? 0 : output.getClassesToRemove().size();
+                Set<String> observed = phaseObservedChanges.get(phaseId);
+                int phaseMappingDriven = 0;
+                int phaseModifiedTotal = directCount;
+                if (observed != null && !phaseMappingCounts.isEmpty()) {
+                    phaseMappingDriven = countMappingDriven(
+                            observed,
+                            directInPhase,
+                            phaseReverseRenames.getOrDefault(phaseId, Map.of())
+                    );
+                    phaseModifiedTotal = Math.max(observed.size(), directCount);
+                }
+                phases.add(new PhaseSummary(
+                        phaseId,
+                        phase.status().name().toLowerCase(java.util.Locale.ROOT),
+                        phase.passes(),
+                        phaseModifiedTotal,
+                        directCount,
+                        phaseMappingDriven,
+                        removedCount,
+                        phaseMappingCounts
+                ));
+            }
             return new TransformSummary(modified, removed, modifications, failures,
                     mappingCounts, complete && !request.dryRun(), phases, syncResult,
                     selectedJvmClasses, skippedAndroidClasses, directModifiedCount, mappingDrivenCount);
         }
+    }
+
+    private static int countMappingDriven(java.util.Collection<String> changed,
+                                          Set<String> directModified,
+                                          Map<String, String> reverseRenames) {
+        int extra = 0;
+        for (String name : changed) {
+            if (directModified.contains(name)) {
+                continue;
+            }
+            String priorName = reverseRenames.get(name);
+            if (priorName != null && directModified.contains(priorName)) {
+                continue;
+            }
+            extra++;
+        }
+        return extra;
     }
 
     private static TransformRequest parseRequest(JsonObject arguments) {
@@ -294,6 +364,7 @@ public final class TransformWorkspaceTool implements McpTool {
         String classPrefix = ClassToolSupport.normalizeClassNameInput(
                 ToolArguments.optionalString(arguments, "class_prefix")
         );
+        TransformationPlanSupport.validateClassPrefixCompatibility(classPrefix, phases);
         int maxPasses = ToolArguments.integer(arguments, "max_passes", 1, 1, MAX_PASSES);
         boolean dryRun = ToolArguments.bool(arguments, "dry_run", false);
         int offset = ToolArguments.integer(arguments, "offset", 0, 0, Integer.MAX_VALUE);
@@ -367,6 +438,8 @@ public final class TransformWorkspaceTool implements McpTool {
             json.addProperty("status", phase.status());
             json.addProperty("passes", phase.passes());
             json.addProperty("modified_class_count", phase.modifiedClasses());
+            json.addProperty("direct_modified_class_count", phase.directModifiedClasses());
+            json.addProperty("mapping_driven_class_count", phase.mappingDrivenClasses());
             json.addProperty("removed_class_count", phase.removedClasses());
             json.add("mapping_counts", mappingCountsJson(phase.mappingCounts()));
             phaseResults.add(json);
@@ -565,7 +638,11 @@ public final class TransformWorkspaceTool implements McpTool {
         prefix.addProperty("minLength", 1);
         prefix.addProperty(
                 "description",
-                "Optional JVM class-name prefix (internal a/b/ or dotted a.b.)."
+                "Optional JVM class-name prefix (internal a/b/ or dotted a.b.). "
+                        + "Cannot be combined with whole-workspace cross-class transformers "
+                        + "(constant_arg_cloning, zkm_decryption_cleanup). "
+                        + "Mapping-producing transformers collect mappings only for matching classes "
+                        + "while updating caller references across the workspace."
         );
         properties.add("class_prefix", prefix);
         properties.add("max_passes", integerProperty(1, MAX_PASSES, 1));
@@ -617,6 +694,10 @@ public final class TransformWorkspaceTool implements McpTool {
 
     record MappingCounts(int classes, int fields, int methods, int variables) {
         static final MappingCounts EMPTY = new MappingCounts(0, 0, 0, 0);
+
+        boolean isEmpty() {
+            return classes == 0 && fields == 0 && methods == 0 && variables == 0;
+        }
     }
 
     record TransformSummary(List<String> modifiedClasses,
@@ -648,7 +729,8 @@ public final class TransformWorkspaceTool implements McpTool {
         }
     }
 
-    record PhaseSummary(String id, String status, int passes, int modifiedClasses, int removedClasses,
+    record PhaseSummary(String id, String status, int passes, int modifiedClasses,
+                        int directModifiedClasses, int mappingDrivenClasses, int removedClasses,
                         MappingCounts mappingCounts) {}
 
     @FunctionalInterface
